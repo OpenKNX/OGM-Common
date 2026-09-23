@@ -16,34 +16,29 @@ namespace OpenKNX
         }
         void SunCalculation::loop(OpenKNX::Time::TimeChangedEvents events)
         {
-            if (openknx.time.isValid())
+            const OpenKNX::Time::TimeChangedEvents maskDay     = (OpenKNX::Time::TimeChangedEvents) (
+                                                                  OpenKNX::Time::TimeChangedEvents::TimeChangedEventDayChanged
+                                                                | OpenKNX::Time::TimeChangedEvents::TimeChangedEventMonthChanged
+                                                                | OpenKNX::Time::TimeChangedEvents::TimeChangedEventYearChanged
+                                                                | OpenKNX::Time::TimeChangedEvents::TimeChangedEventTimeSet
+            );
+            const OpenKNX::Time::TimeChangedEvents maskMinute = (OpenKNX::Time::TimeChangedEvents) (
+                                                                 maskDay
+                                                               | OpenKNX::Time::TimeChangedEvents::TimeChangedEventMinuteChanged 
+                                                               | OpenKNX::Time::TimeChangedEvents::TimeChangedEventHourChanged
+            );
+            if ((events & maskMinute) && openknx.time.isValid())
             {
-                const OpenKNX::Time::TimeChangedEvents maskDay     = (OpenKNX::Time::TimeChangedEvents) (
-                                                                      OpenKNX::Time::TimeChangedEvents::TimeChangedEventDayChanged
-                                                                    | OpenKNX::Time::TimeChangedEvents::TimeChangedEventMonthChanged
-                                                                    | OpenKNX::Time::TimeChangedEvents::TimeChangedEventYearChanged
-                                                                    | OpenKNX::Time::TimeChangedEvents::TimeChangedEventTimeSet
-                );
-                const OpenKNX::Time::TimeChangedEvents maskMinute = (OpenKNX::Time::TimeChangedEvents) (
-                                                                     maskDay
-                                                                   | OpenKNX::Time::TimeChangedEvents::TimeChangedEventMinuteChanged 
-                                                                   | OpenKNX::Time::TimeChangedEvents::TimeChangedEventHourChanged
-                );
-
-                const bool minuteChanged = (events & maskMinute);
-                if (minuteChanged)
+                const DateTime localTime = openknx.time.getLocalTime();
+                const bool dayChanged = (events & maskDay);
+                if (dayChanged)
                 {
-                    const DateTime localTime = openknx.time.getLocalTime();
-                    const bool dayChanged = (events & maskDay);
-                    if (dayChanged)
-                    {
-                        recalculateSunRiseSet(localTime);
-                    }
-                    recalculateSunPos(localTime.toUtc());
-
-                    // ensure setting to true, when both were calculcated (dayChanged => minuteChanged)
-                    _sunCalculationValid = dayChanged | _sunCalculationValid;
+                    recalculateSunRiseSet(localTime);
                 }
+                recalculateSunPos(localTime.toUtc());
+
+                // ensure setting to true, when both were calculcated (dayChanged => minuteChanged)
+                _sunCalculationValid = dayChanged | _sunCalculationValid;
             }
         }
 
