@@ -37,8 +37,9 @@ namespace OpenKNX
 
                     recalculateSunPos(localTime.toUtc());
 
-                    _sunCalculationValid = true; // both were calculcated as dayChanged => minuteChanged
                 }
+                if (dayChanged) // both were calculcated as dayChanged => minuteChanged
+                    _sunCalculationValid = true;
             }
         }
 
