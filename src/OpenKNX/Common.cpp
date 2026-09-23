@@ -412,17 +412,10 @@ namespace OpenKNX
         openknx.gpio.loop();
         RUNTIME_MEASURE_END(_runtimeGPIO);
 
-        // loop timemanager helper
+        // loop timemanager helper (including sun-timemanager)
         RUNTIME_MEASURE_BEGIN(_runtimeTimeManager);
         openknx.time.loop();
         RUNTIME_MEASURE_END(_runtimeTimeManager);
-
-#ifdef ParamBASE_Latitude
-        // loop sun-timemanager helper
-        RUNTIME_MEASURE_BEGIN(_runtimeSunCalculation);
-        openknx.sun.loop();
-        RUNTIME_MEASURE_END(_runtimeSunCalculation);
-#endif
 
         _ledFunctions.loop();
 
@@ -1051,9 +1044,6 @@ namespace OpenKNX
             _runtimeKnxStack.showStat("__KnxStack", 0, stat, hist);
             _runtimeGPIO.showStat("__GPIO", 0, stat, hist);
             _runtimeTimeManager.showStat("__Time", 0, stat, hist);
-    #ifdef ParamBASE_Latitude
-            _runtimeSunCalculation.showStat("__Sun", 0, stat, hist);
-    #endif
             _runtimeModuleLoop.showStat("_All_Modules_Loop", 0, stat, hist);
             for (uint8_t i = 0; i < openknx.modules.count; i++)
             {

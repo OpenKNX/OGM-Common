@@ -14,32 +14,36 @@ namespace OpenKNX
         {
             return "Sun";
         }
-        void SunCalculation::loop()
+        void SunCalculation::loop(OpenKNX::Time::TimeChangedEvents events)
         {
             if (openknx.time.isValid())
             {
-                const DateTime localTime = openknx.time.getLocalTime();
-                const bool dayChanged = localTime.day != _lastDay || localTime.month != _lastMonth || localTime.year != _lastYear;
-                if (dayChanged)
-                {
-                    _lastYear = localTime.year;
-                    _lastMonth = localTime.month;
-                    _lastDay = localTime.day;
+                const OpenKNX::Time::TimeChangedEvents maskDay     = (OpenKNX::Time::TimeChangedEvents) (
+                                                                      OpenKNX::Time::TimeChangedEvents::TimeChangedEventDayChanged
+                                                                    | OpenKNX::Time::TimeChangedEvents::TimeChangedEventMonthChanged
+                                                                    | OpenKNX::Time::TimeChangedEvents::TimeChangedEventYearChanged
+                                                                    | OpenKNX::Time::TimeChangedEvents::TimeChangedEventTimeSet
+                );
+                const OpenKNX::Time::TimeChangedEvents maskMinute = (OpenKNX::Time::TimeChangedEvents) (
+                                                                     maskDay
+                                                                   | OpenKNX::Time::TimeChangedEvents::TimeChangedEventMinuteChanged 
+                                                                   | OpenKNX::Time::TimeChangedEvents::TimeChangedEventHourChanged
+                );
 
-                    recalculateSunRiseSet(localTime);
-                }
-                const bool minuteChanged = dayChanged || localTime.hour != _lastHour || localTime.minute != _lastMinute || localTime.isDst != _lastDst;
+                const bool minuteChanged = (events & maskMinute);
                 if (minuteChanged)
                 {
-                    _lastHour = localTime.hour;
-                    _lastMinute = localTime.minute;
-                    _lastDst = localTime.isDst;
-
+                    const DateTime localTime = openknx.time.getLocalTime();
+                    const bool dayChanged = (events & maskDay);
+                    if (dayChanged)
+                    {
+                        recalculateSunRiseSet(localTime);
+                    }
                     recalculateSunPos(localTime.toUtc());
 
+                    // ensure setting to true, when both were calculcated (dayChanged => minuteChanged)
+                    _sunCalculationValid = dayChanged | _sunCalculationValid;
                 }
-                if (dayChanged) // both were calculcated as dayChanged => minuteChanged
-                    _sunCalculationValid = true;
             }
         }
 
