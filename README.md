@@ -26,11 +26,12 @@ ParamBASE_HeartbeatDelayTimeMS
 ```
 ## Hardware
 
-| ARCH   | info                                                                    |
-| ------ | ----------------------------------------------------------------------- |
-| RP2040 | the reference platform with full support (including dual core support)  |
-| SAMD21 | obsolete but still supported. no hw should be developed on this anymore |
-| ESP32  | experimental                                                            |
+| ARCH   | support info                                                                                                                                                               |
+|--------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| RP2040 | the **reference platform** with full support (including dual core support)                                                                                                 |
+| RP2350 | based on RP2040                                                                                                                                                            |
+| ESP32  | alternative platform, especially for network devices                                                                                                                       |
+| SAMD21 | ***deprecated*** and not actively maintained anymore. Implementation is still included, but there is no guarantee this architecture is still supported in current release. |
 
 ## Configuration
 
