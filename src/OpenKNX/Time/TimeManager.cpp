@@ -670,6 +670,27 @@ namespace OpenKNX
                 KoBASE_IsSummertime.requestObjectRead();
             }
 #endif
+            if (timeArgs.isValid)
+            {
+                const TimeChangedEvents maskRiseSet = (TimeChangedEvents) (
+                                                       TimeChangedEvents::TimeChangedEventDayChanged
+                                                     | TimeChangedEvents::TimeChangedEventMonthChanged
+                                                     | TimeChangedEvents::TimeChangedEventYearChanged
+                                                     | TimeChangedEvents::TimeChangedEventTimeSet
+                );
+                const TimeChangedEvents maskPos =    (TimeChangedEvents) (maskRiseSet
+                                                    | TimeChangedEvents::TimeChangedEventMinuteChanged 
+                                                    | TimeChangedEvents::TimeChangedEventHourChanged
+                );
+                if (timeArgs.events & maskPos)
+                {
+                    openknx.sun.recalculateSunPos(getUtcTime());
+                }
+                if (timeArgs.events & maskRiseSet)
+                {
+                    openknx.sun.recalculateSunRiseSet(getLocalTime());
+                }
+            }
         }
 
         void TimeManager::registerCallback(TimeChangedEvents events, TimeChangeCallback callback)

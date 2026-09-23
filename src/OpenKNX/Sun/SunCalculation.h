@@ -16,6 +16,7 @@ namespace OpenKNX
         {
             friend Common;
             friend Console;
+            // friend TimeManager;
 
             uint16_t _lastYear = 0;
             uint8_t _lastMonth = 0;
