@@ -29,7 +29,7 @@ namespace OpenKNX
         va_start(values, message);
         _diagnoseKoOutput = true;
         writeDpt16Ko(KoBASE_Diagnose, message, values);
-        knx.loop();
+        flushDiagnoseKo();
         _diagnoseKoOutput = false;
         va_end(values);
     }
@@ -41,9 +41,17 @@ namespace OpenKNX
         va_start(values, message);
         _diagnoseKoOutput = true;
         writeDpt16Ko(KoBASE_Diagnose, message, values);
-        knx.loop();
+        flushDiagnoseKo();
         _diagnoseKoOutput = false;
         va_end(values);
+    }
+
+    // the stack sends one ko per loop (round robin), so a single loop may not send the diagnose ko.
+    // A following write would overwrite the value and a delayed send would call processDiagnoseKo with the own output.
+    void Console::flushDiagnoseKo()
+    {
+        for (uint8_t i = 0; i < 10 && KoBASE_Diagnose.commFlag() == WriteRequest; i++)
+            knx.loop();
     }
 
     void Console::processDiagnoseKo(GroupObject& ko)
