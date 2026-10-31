@@ -13,6 +13,19 @@ namespace OpenKNX
             TypeUnknown = -1000 // Expander type unknown
         };
 
+        /// @brief diagnostic snapshot of a port expander
+        struct DiagInfo
+        {
+            uint8_t input = 0;            // registers read from the device
+            uint8_t output = 0;
+            uint8_t polarity = 0;
+            uint8_t config = 0;
+            uint8_t expectedOutput = 0;   // registers as the firmware expects them
+            uint8_t expectedConfig = 0;
+            uint8_t lastWireError = 0;    // 1-5 = Wire endTransmission code, 6 = short read
+            uint32_t wireErrors[7] = {};  // error count per code
+        };
+
         class Base
         {
           public:
@@ -25,6 +38,12 @@ namespace OpenKNX
             virtual inline const bool isInitialized() { return false; }
             virtual inline void setInitState(const GPIOInitState state) {}
             virtual inline GPIOInitState getInitState() { return GPIOInitState::TypeUnknown; }
+
+            // optional diagnostics, only implemented by some drivers
+            // readDiag returns false if not supported or the registers could not be read
+            virtual bool readDiag(DiagInfo& info) { return false; }
+            // rewrite the expected configuration and outputs to the device
+            virtual bool reinit() { return false; }
         };
 
     } // namespace GPIO

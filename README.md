@@ -157,6 +157,16 @@ OpenKNX Common includes an abstraction layer for GPIOs to seamlessly access GPIO
 **Note:** 
 >If you use one or more GPIO expanders (`OPENKNX_GPIO_NUM` ≥ 1), the lists >`OPENKNX_GPIO_TYPES`, `OPENKNX_GPIO_ADDRS`, and `OPENKNX_GPIO_INTS` must contain exactly as >many entries as specified. The order of entries determines the assignment of expander >addresses and types in the system.
 
+Optional defines:
+
+| Define                 | Default | Description                                                                                                       |
+| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| OPENKNX_GPIO_TIMEOUT   | -       | Wire timeout in ms (`Wire.setTimeout()`). Without it the core default applies (arduino-pico: 1000 ms).            |
+| OPENKNX_GPIO_RESET_PIN | -       | MCU pin connected to the (low active) reset of the expander(s). Used by `openknx.gpio.hardwareReset()` and `setResetPinDrive()`. |
+
+**Diagnostics & recovery** (`openknx.gpio`, currently implemented for TCA6408 only):
+`readDiag(expander, info)` reads all registers and compares them with the expected (cached) values incl. I2C error counters, `reinit(expander)` rewrites configuration and outputs, `busRecover()` reinitializes Wire incl. I2C bus clear, `hardwareReset()` pulses `OPENKNX_GPIO_RESET_PIN` and reinitializes all expanders, `busLines()` returns the SDA/SCL levels, `setClock()` changes the I2C clock at runtime.
+
 **GPIO Numbering:**  
 For expander 1, the IOs are addressed as `0x0100` to `0x01FF`, for expander 2 as `0x0200` to `0x02FF`, and so on, where `XX` stands for the IO number on the respective expander (usually 0–7 or 0–15, depending on the expander type).  
 For MCU-internal GPIOs, use the plain pin number (e.g., `24`).

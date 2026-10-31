@@ -63,12 +63,30 @@ public:
   uint8_t  getType();
 
 
+  //  DIAGNOSTICS / RECOVERY
+  //  output and configuration register are cached (shadow), write1/pinMode1 do not read back from the device
+  bool     readRegisters(uint8_t &input, uint8_t &output, uint8_t &polarity, uint8_t &config);
+  bool     rewriteRegisters();     //  write cached output and configuration register to the device
+  uint8_t  getShadowOutput() { return _shadowOutput; }
+  uint8_t  getShadowConfig() { return _shadowConfig; }
+  uint8_t  lastWireError() { return _lastWireError; }
+  //  error count per Wire error code (1-5 = endTransmission, 6 = requestFrom returned too few bytes)
+  const uint32_t* wireErrors() { return _wireErrors; }
+
+
 protected:
   bool     writeRegister(uint8_t reg, uint8_t value);
   uint8_t  readRegister(uint8_t reg);
+  bool     readRegister(uint8_t reg, uint8_t &value);
+  void     setWireError(uint8_t code);
 
   uint8_t  _address;
   TwoWire* _wire;
   uint8_t  _error;
   uint8_t  _type;
+
+  uint8_t  _shadowOutput = 0xFF;   //  power on default
+  uint8_t  _shadowConfig = 0xFF;   //  power on default
+  uint8_t  _lastWireError = 0;
+  uint32_t _wireErrors[7] = {};
 };

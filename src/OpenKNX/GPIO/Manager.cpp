@@ -35,6 +35,9 @@ namespace OpenKNX
             OPENKNX_GPIO_WIRE.setSCL(OPENKNX_GPIO_SCL);
             OPENKNX_GPIO_WIRE.begin();
             OPENKNX_GPIO_WIRE.setClock(OPENKNX_GPIO_CLOCK);
+    #ifdef OPENKNX_GPIO_TIMEOUT
+            OPENKNX_GPIO_WIRE.setTimeout(OPENKNX_GPIO_TIMEOUT);
+    #endif
 #endif
 
             for (int i = 0; i < OPENKNX_GPIO_NUM + 1; i++)
@@ -81,6 +84,108 @@ namespace OpenKNX
         bool Manager::isInitialized(uint8_t expander)
         {
             return GPIOExpanders[expander]->getInitState() == GPIOInitState::OK;
+        }
+
+        bool Manager::readDiag(uint8_t expander, DiagInfo& info)
+        {
+            if (expander > OPENKNX_GPIO_NUM)
+                return false;
+            return GPIOExpanders[expander]->readDiag(info);
+        }
+
+        bool Manager::reinit(uint8_t expander)
+        {
+            if (expander > OPENKNX_GPIO_NUM)
+                return false;
+            return GPIOExpanders[expander]->reinit();
+        }
+
+        bool Manager::busRecover()
+        {
+#if OPENKNX_GPIO_NUM > 0
+            OPENKNX_GPIO_WIRE.end();
+
+            bool released = true;
+    #ifdef ARDUINO_ARCH_RP2040
+            // bus clear: clock SCL until the slave releases SDA (max 9 clocks), then send a STOP
+            // INPUT_PULLUP + digitalWrite emulates open drain (arduino-pico)
+            ::pinMode(OPENKNX_GPIO_SDA, INPUT_PULLUP);
+            ::pinMode(OPENKNX_GPIO_SCL, INPUT_PULLUP);
+            delayMicroseconds(10);
+            for (uint8_t i = 0; i < 9 && ::digitalRead(OPENKNX_GPIO_SDA) == LOW; i++)
+            {
+                ::digitalWrite(OPENKNX_GPIO_SCL, LOW);
+                delayMicroseconds(5);
+                ::digitalWrite(OPENKNX_GPIO_SCL, HIGH);
+                delayMicroseconds(5);
+            }
+            released = ::digitalRead(OPENKNX_GPIO_SDA) == HIGH;
+            if (released)
+            {
+                ::digitalWrite(OPENKNX_GPIO_SDA, LOW);
+                delayMicroseconds(5);
+                ::digitalWrite(OPENKNX_GPIO_SDA, HIGH);
+                delayMicroseconds(5);
+            }
+    #endif
+
+            OPENKNX_GPIO_WIRE.begin();
+            OPENKNX_GPIO_WIRE.setClock(_clock);
+            return released;
+#else
+            return false;
+#endif
+        }
+
+        bool Manager::hardwareReset(bool reinit)
+        {
+#if defined(OPENKNX_GPIO_RESET_PIN) && OPENKNX_GPIO_NUM > 0
+            ::pinMode(OPENKNX_GPIO_RESET_PIN, OUTPUT);
+            ::digitalWrite(OPENKNX_GPIO_RESET_PIN, LOW);
+            delayMicroseconds(10);
+            ::digitalWrite(OPENKNX_GPIO_RESET_PIN, HIGH);
+            if (!_resetPinDrive)
+                ::pinMode(OPENKNX_GPIO_RESET_PIN, INPUT_PULLDOWN); // same as power on state
+            delayMicroseconds(10);
+
+            bool ok = true;
+            for (int i = 1; reinit && i < OPENKNX_GPIO_NUM + 1; i++)
+                ok &= GPIOExpanders[i]->reinit();
+            return ok;
+#else
+            return false;
+#endif
+        }
+
+        void Manager::setResetPinDrive(bool drive)
+        {
+#ifdef OPENKNX_GPIO_RESET_PIN
+            _resetPinDrive = drive;
+            if (drive)
+            {
+                ::pinMode(OPENKNX_GPIO_RESET_PIN, OUTPUT);
+                ::digitalWrite(OPENKNX_GPIO_RESET_PIN, HIGH);
+            }
+            else
+                ::pinMode(OPENKNX_GPIO_RESET_PIN, INPUT_PULLDOWN); // same as power on state
+#endif
+        }
+
+        uint8_t Manager::busLines()
+        {
+#if OPENKNX_GPIO_NUM > 0
+            return (::digitalRead(OPENKNX_GPIO_SDA) == HIGH ? 1 : 0) | (::digitalRead(OPENKNX_GPIO_SCL) == HIGH ? 2 : 0);
+#else
+            return 0;
+#endif
+        }
+
+        void Manager::setClock(uint32_t clock)
+        {
+            _clock = clock;
+#if OPENKNX_GPIO_NUM > 0
+            OPENKNX_GPIO_WIRE.setClock(clock);
+#endif
         }
 
         void Manager::showInitResults()
