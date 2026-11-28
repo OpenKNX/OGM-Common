@@ -31,6 +31,10 @@ namespace OpenKNX
             // int attachInterrupt(openknx_gpio_number_t pin, void (*callback)(void), PinStatus mode);
             void attachInterrupt(openknx_gpio_number_t pin, std::function<void(openknx_gpio_number_t, bool)> callback, PinStatus mode);
             bool isInitialized(uint8_t expander);
+
+          private:
+            uint32_t _lastCheck = 0;
+            void recover(uint8_t expander);
         };
     } // namespace GPIO
 } // namespace OpenKNX

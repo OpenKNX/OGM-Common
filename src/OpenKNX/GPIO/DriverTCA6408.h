@@ -18,6 +18,9 @@ namespace OpenKNX
             virtual void GPIOdigitalWrite(uint8_t pin, int status) override;
             virtual bool GPIOdigitalRead(uint8_t pin) override;
 
+            virtual bool verify() override;
+            virtual bool reinit() override;
+
             virtual inline const bool isInitialized() { return _initState == GPIOInitState::OK; }
             virtual inline void setInitState(const GPIOInitState state) { _initState = state; }
             virtual inline GPIOInitState getInitState() { return _initState; }

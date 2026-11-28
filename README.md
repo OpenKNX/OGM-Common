@@ -147,6 +147,7 @@ OpenKNX Common includes an abstraction layer for GPIOs to seamlessly access GPIO
 #define OPENKNX_GPIO_TYPES OPENKNX_GPIO_T_TCA9555
 #define OPENKNX_GPIO_ADDRS 0x20
 #define OPENKNX_GPIO_INTS 0xFF  
+#define OPENKNX_GPIO_RESETS 0xFF // optional
 
 #define OPENKNX_GPIO_WIRE Wire
 #define OPENKNX_GPIO_CLOCK 400000
@@ -156,7 +157,15 @@ OpenKNX Common includes an abstraction layer for GPIOs to seamlessly access GPIO
 #define OPENKNX_xxx_PINS 0x010D, 0x010B, 0x0102, 0x0104
 ```
 **Note:** 
->If you use one or more GPIO expanders (`OPENKNX_GPIO_NUM` ≥ 1), the lists >`OPENKNX_GPIO_TYPES`, `OPENKNX_GPIO_ADDRS`, and `OPENKNX_GPIO_INTS` must contain exactly as >many entries as specified. The order of entries determines the assignment of expander >addresses and types in the system.
+>If you use one or more GPIO expanders (`OPENKNX_GPIO_NUM` ≥ 1), the lists >`OPENKNX_GPIO_TYPES`, `OPENKNX_GPIO_ADDRS`, and `OPENKNX_GPIO_INTS` (and `OPENKNX_GPIO_RESETS`, if defined) must contain exactly as >many entries as specified. The order of entries determines the assignment of expander >addresses and types in the system.
+
+Optional defines:
+
+| Define                 | Default | Description                                                                                                       |
+| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| OPENKNX_GPIO_TIMEOUT   | -       | Wire timeout in ms (`Wire.setTimeout()`). Without it the core default applies (arduino-pico: 1000 ms).            |
+| OPENKNX_GPIO_RESETS    | -       | List of MCU pins connected to the (low active) reset of each expander, `0xFF` = none. Driven actively high from `init()` on, a pull-up alone is prone to interference. Also used by the self-healing. |
+| OPENKNX_GPIO_CHECK_INTERVAL | - | Self-healing (currently TCA6408 only): check interval in ms. An expander that lost its configuration/outputs (e.g. reset by interference) is rewritten, if that does not help it is reset via its pin in `OPENKNX_GPIO_RESETS`. Pulses that were in progress are not repeated. |
 
 **GPIO Numbering:**  
 For expander 1, the IOs are addressed as `0x0100` to `0x01FF`, for expander 2 as `0x0200` to `0x02FF`, and so on, where `XX` stands for the IO number on the respective expander (usually 0–7 or 0–15, depending on the expander type).  

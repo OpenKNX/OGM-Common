@@ -63,12 +63,22 @@ public:
   uint8_t  getType();
 
 
+  //  SELF-HEALING
+  bool     verify();               //  false if output/configuration register differ from the cache or could not be read
+  bool     rewriteRegisters();     //  write cached output and configuration register to the device
+
+
 protected:
   bool     writeRegister(uint8_t reg, uint8_t value);
   uint8_t  readRegister(uint8_t reg);
+  bool     readRegister(uint8_t reg, uint8_t &value);
 
   uint8_t  _address;
   TwoWire* _wire;
   uint8_t  _error;
   uint8_t  _type;
+
+  //  output and configuration register are cached, write1/pinMode1 do not read back from the device
+  uint8_t  _shadowOutput = 0xFF;   //  power on default
+  uint8_t  _shadowConfig = 0xFF;   //  power on default
 };

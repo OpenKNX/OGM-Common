@@ -14,6 +14,9 @@ namespace OpenKNX
         const OPENKNX_GPIO_T GPIO_TYPES[OPENKNX_GPIO_NUM + 1] = {OPENKNX_GPIO_T_EMBEDDED, OPENKNX_GPIO_TYPES};
         const uint16_t GPIO_ADDRS[OPENKNX_GPIO_NUM + 1] = {0, OPENKNX_GPIO_ADDRS};
         const uint8_t GPIO_INTS[OPENKNX_GPIO_NUM + 1] = {0, OPENKNX_GPIO_INTS};
+    #ifdef OPENKNX_GPIO_RESETS
+        const uint8_t GPIO_RESETS[OPENKNX_GPIO_NUM + 1] = {0xFF, OPENKNX_GPIO_RESETS};
+    #endif
 #else
     #define OPENKNX_GPIO_NUM 0
         const OPENKNX_GPIO_T GPIO_TYPES[1] = {OPENKNX_GPIO_T_EMBEDDED};
@@ -31,6 +34,16 @@ namespace OpenKNX
         void Manager::init()
         {
 #if OPENKNX_GPIO_NUM > 0
+    #ifdef OPENKNX_GPIO_RESETS
+            // drive the (low active) expander resets actively high, a pull-up alone is prone to interference
+            for (int i = 1; i < OPENKNX_GPIO_NUM + 1; i++)
+            {
+                if (GPIO_RESETS[i] == 0xFF)
+                    continue;
+                ::pinMode(GPIO_RESETS[i], OUTPUT);
+                ::digitalWrite(GPIO_RESETS[i], HIGH);
+            }
+    #endif
     #ifdef ARDUINO_ARCH_ESP32
             OPENKNX_GPIO_WIRE.begin(OPENKNX_GPIO_SDA, OPENKNX_GPIO_SCL);
     #else
@@ -39,6 +52,9 @@ namespace OpenKNX
             OPENKNX_GPIO_WIRE.begin();
     #endif
             OPENKNX_GPIO_WIRE.setClock(OPENKNX_GPIO_CLOCK);
+    #ifdef OPENKNX_GPIO_TIMEOUT
+            OPENKNX_GPIO_WIRE.setTimeout(OPENKNX_GPIO_TIMEOUT);
+    #endif
 #endif
 
             for (int i = 0; i < OPENKNX_GPIO_NUM + 1; i++)
@@ -116,6 +132,39 @@ namespace OpenKNX
 
         void Manager::loop()
         {
+#if defined(OPENKNX_GPIO_CHECK_INTERVAL) && OPENKNX_GPIO_NUM > 0
+            if (!delayCheck(_lastCheck, OPENKNX_GPIO_CHECK_INTERVAL))
+                return;
+
+            _lastCheck = delayTimerInit();
+            for (int i = 1; i < OPENKNX_GPIO_NUM + 1; i++) // skip embedded
+                if (GPIOExpanders[i]->isInitialized() && !GPIOExpanders[i]->verify())
+                    recover(i);
+#endif
+        }
+
+        void Manager::recover(uint8_t expander)
+        {
+            // e.g. the expander was reset by interference and all pins became inputs
+            logErrorP("GPIO Expander %u lost its state, reinit", expander);
+            if (GPIOExpanders[expander]->reinit() && GPIOExpanders[expander]->verify())
+                return;
+
+#ifdef OPENKNX_GPIO_RESETS
+            const uint8_t resetPin = GPIO_RESETS[expander];
+            if (resetPin == 0xFF)
+                return;
+
+            logErrorP("GPIO Expander %u still faulty, hardware reset", expander);
+            ::digitalWrite(resetPin, LOW);
+            delayMicroseconds(10);
+            ::digitalWrite(resetPin, HIGH);
+            delayMicroseconds(10);
+            // a reset line may be shared by several expanders
+            for (int i = 1; i < OPENKNX_GPIO_NUM + 1; i++)
+                if (GPIO_RESETS[i] == resetPin)
+                    GPIOExpanders[i]->reinit();
+#endif
         }
 
         std::string Manager::logPrefix()

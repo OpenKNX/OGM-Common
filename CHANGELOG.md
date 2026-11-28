@@ -2,6 +2,8 @@
 
 ## upcoming releases
 
+* Fix (GPIO, TCA6408): `write1()`/`pinMode1()` used read-modify-write without checking the read. A failed I2C read wrote garbage (error code or 0xFF) into the output/configuration register. Output and configuration are cached (shadow registers) now, reads are checked
+* Feature (GPIO): Optional `OPENKNX_GPIO_RESETS` (reset pin per expander like `OPENKNX_GPIO_INTS`, `0xFF` = none, driven actively high from `init()` on), `OPENKNX_GPIO_TIMEOUT` (Wire timeout) and `OPENKNX_GPIO_CHECK_INTERVAL` (self-healing of an expander that lost its state, TCA6408 only)
 * Update: Use the new TPUart 2.0 API (needs knx 2.5.0 / TPUart 2.0.0): `registerFrameCallback()` instead of `registerReceivedFrame()`, `bcuStateName()` instead of `getBcuStateInfo()`, and the RP2040 interface without the ignored `irq`/`dma` parameters
 * Feature (Console): Detailed BCU statistics in the `bcu` command (chip, baud rate, bus load, tick timing, RX/TX counters, queue peaks, errors). The search buffer values of the old output are gone, as TPUart 2.0 has no search buffer
 * Update: Increase minimum OpenKNXproducer version to 4.3.12 (from 4.3.5 in Common.share.xml)
