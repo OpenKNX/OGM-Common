@@ -83,6 +83,7 @@ function BASE_invokeFunctionPropertyWrapper(objectIndex, propertyId, data, devic
         apduLength = 15;
     }
     Log.info("BASE_invokeFunctionPropertyWrapper: APDU = " + apduLength);
+    apduLength -= 3;
 
     // set optional parameter values
     progress_start = progress_start || 0;
