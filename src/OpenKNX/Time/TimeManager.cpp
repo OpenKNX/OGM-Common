@@ -672,6 +672,10 @@ namespace OpenKNX
                 KoBASE_IsSummertime.requestObjectRead();
             }
 #endif
+#ifdef ParamBASE_Latitude
+            // loop sun-timemanager helper
+            openknx.sun.loop(timeArgs.events);
+#endif            
         }
 
         void TimeManager::registerCallback(TimeChangedEvents events, TimeChangeCallback callback)
