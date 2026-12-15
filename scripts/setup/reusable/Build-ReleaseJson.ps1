@@ -239,7 +239,7 @@ function New-Release {
     try { $variant = Get-AppVariant $ets }
     catch { $variant = $null; Write-Warn "$appsDir could not be evaluated, openknx-release.json gets no application data: $_" }
   }
-  $release = [ordered]@{ OpenKnxContentType = "OpenKNX/Release"; OpenKnxFormatVersion = "v0.1.0" }
+  $release = [ordered]@{ OpenKnxContentType = "OpenKNX/Release"; OpenKnxFormatVersion = "v1" }
   if ($null -eq $variant) {
     $productName = Get-EtsValue $ets "ProductName"
     if ($productName) { $release.productName = $productName }
