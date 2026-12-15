@@ -68,5 +68,15 @@ namespace OpenKNX
             }
             return _tca->read1(pin);
         }
+
+        bool DriverTCA6408::verify()
+        {
+            return _tca->verify();
+        }
+
+        bool DriverTCA6408::reinit()
+        {
+            return _tca->rewriteRegisters();
+        }
     } // namespace GPIO
 } // namespace OpenKNX
