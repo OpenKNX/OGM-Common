@@ -3,7 +3,7 @@
 #    Build-ReleaseJson.ps1 Init -AppRelease <appRelease> -EtsXml <src/xml-file>
 #        from Build-Release-Preprocess.ps1, creates the file
 #    Build-ReleaseJson.ps1 AddProduct -PioEnv <pio-environment> -ProductName <product-name> ...
-#        from Build-Step.ps1, appends one firmware build to "binaries"
+#        from Build-Step.ps1, appends one firmware build to "firmwares"
 #    Build-ReleaseJson.ps1 Finish -Version <app-version> [-EtsXml <src/xml-file>]
 #        from Build-Release-Postprocess.ps1, adds appId, version and build time
 #    Build-ReleaseJson.ps1 Summary
@@ -274,7 +274,7 @@ function New-Release {
   $beta = Get-BetaState $ets
   if ($null -ne $beta) { $release.beta = $beta }
   if ($variant) { $release.application = $variant.application }
-  $release.binaries = @()
+  $release.firmwares = @()
   return $release
 }
 
@@ -287,7 +287,7 @@ function Test-BinaryNames($release) {
   if ($null -eq $buildSuffix) { return }
   $variantName = $buildSuffix.TrimStart("-")
   $info = if ($variantName) { "_([A-Za-z0-9-]+-)?$([regex]::Escape($variantName))" } else { "(_[A-Za-z0-9-]+)?" }
-  $other = @($release.binaries | Where-Object { $_.deviceId -and $_.name -cnotmatch "^$([regex]::Escape("$($release.application.name)_$($_.deviceId)"))$info$" } | ForEach-Object { $_.name })
+  $other = @($release.firmwares | Where-Object { $_.deviceId -and $_.name -cnotmatch "^$([regex]::Escape("$($release.application.name)_$($_.deviceId)"))$info$" } | ForEach-Object { $_.name })
   if ($other.Count -gt 0) {
     $rule = "<name>_<deviceId>[_<info>]" + $(if ($variantName) { " with <info> ending in '$variantName'" } else { "" })
     Write-Note "binary names not following $($rule): $($other -join ', ')"
@@ -304,7 +304,7 @@ try {
       }
       Write-ReleaseJson (New-Release)
       if (!(Test-Path -Path $devicesDir -PathType Container)) {
-        Write-Note "$devicesDir not found (older OGM-HardwareConfig), the DEVICE_IDs of the binaries are not checked"
+        Write-Note "$devicesDir not found (older OGM-HardwareConfig), the DEVICE_IDs of the firmwares are not checked"
       }
       Write-Host "Created $releaseJson" -ForegroundColor Blue
     }
@@ -315,7 +315,7 @@ try {
         $info = Get-Content -Path $buildInfo -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($info.deviceId) { $product.deviceId = $info.deviceId }
         if ($info.deviceName) { $product.deviceName = $info.deviceName }
-        if ($info.deviceNr) { $product.deviceNr = $info.deviceNr }
+        if ($info.deviceNo) { $product.deviceNo = $info.deviceNo }
       }
       if (!$product.Contains("deviceId")) {
         Write-Warn "no DEVICE_ID known for $PioEnv, $ProductName is listed without deviceId in $releaseJson"
@@ -332,7 +332,7 @@ try {
       $product.firmware = "$FirmwareDir/$FirmwareName"
       if ($WithIP) { $product.ota = "$FirmwareDir/$OtaName" }
       $release = Read-ReleaseJson
-      $release.binaries = @($release.binaries) + @($product)
+      $release.firmwares = @($release.firmwares) + @($product)
       Write-ReleaseJson $release
     }
     "Finish" {
@@ -351,7 +351,7 @@ try {
       $release.version = $Version
       $release.built = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
       if ($null -ne $json.application) { $release.application = $json.application }
-      $release.binaries = @($json.binaries)
+      $release.firmwares = @($json.firmwares)
       Test-BinaryNames $release
       Write-ReleaseJson $release
       Write-Host "Finished $releaseJson" -ForegroundColor Blue
