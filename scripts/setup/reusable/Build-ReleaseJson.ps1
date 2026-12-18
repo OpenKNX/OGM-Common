@@ -6,6 +6,9 @@
 #        from Build-Step.ps1, appends one firmware build to "binaries"
 #    Build-ReleaseJson.ps1 Finish -Version <app-version> [-EtsXml <src/xml-file>]
 #        from Build-Release-Postprocess.ps1, adds appId, version and build time
+#    Build-ReleaseJson.ps1 Summary
+#        last call of Build-Release-Postprocess.ps1, shows all messages of Init, AddProduct and Finish
+#        again in one block, so they are not lost in the build output
 #    Build-ReleaseJson.ps1 Check [-EtsXml <src/xml-file>]
 #        started by the developer, runs the checks of Init without a build and writes nothing:
 #        for the given xml or every xml in src/ with op:ETS, AppId from op:ETS
@@ -33,13 +36,14 @@
 #
 # Problems are reported as ERROR (op:ETS not readable, the file has no beta and buildSuffixText),
 # WARNING (data is written, but without application data or contradicting op:ETS or the rules) or
-# NOTE (expected gap, e.g. an older OGM-HardwareConfig). This script never fails a build.
+# NOTE (expected gap, e.g. an older OGM-HardwareConfig). This script never fails a build. Init, AddProduct
+# and Finish also collect their messages in .pio/openknx-release.log (Init starts it anew) for Summary.
 #
 # This file does not require any changes and is project-independent.
 
 param (
   [Parameter(Mandatory = $true, Position = 0)]
-  [ValidateSet("Init", "AddProduct", "Finish", "Check")]
+  [ValidateSet("Init", "AddProduct", "Finish", "Summary", "Check")]
   [string]$Step,
 
   # Init, Check (EtsXml also Finish)
@@ -71,6 +75,7 @@ $knxprodHeader = "include/knxprod.h"
 $appsDir = "lib/OGM-HardwareConfig/applications"
 $devicesDir = "lib/OGM-HardwareConfig/devices"
 $srcDir = "src"
+$messageLog = ".pio/openknx-release.log"
 if (![string]::IsNullOrEmpty($ProjectDir)) {
   $releaseJson = Join-Path $ProjectDir $releaseJson
   $buildInfo = Join-Path $ProjectDir $buildInfo
@@ -78,16 +83,29 @@ if (![string]::IsNullOrEmpty($ProjectDir)) {
   $appsDir = Join-Path $ProjectDir $appsDir
   $devicesDir = Join-Path $ProjectDir $devicesDir
   $srcDir = Join-Path $ProjectDir $srcDir
+  $messageLog = Join-Path $ProjectDir $messageLog
   if (![string]::IsNullOrEmpty($EtsXml)) { $EtsXml = Join-Path $ProjectDir $EtsXml }
 }
 $appIdSource = $knxprodHeader
 
+# shows a message and, except in Check, appends it to $messageLog for Summary
+function Write-Message($level, $text, $color) {
+  if ($color) { Write-Host "${level}: $text" -ForegroundColor $color } else { Write-Host "${level}: $text" }
+  if ($Step -ne "Check") {
+    try { Add-Content -Path $messageLog -Value "${level}: $text" -Encoding UTF8 } catch { }
+  }
+}
+
+function Write-Note($text) {
+  Write-Message "NOTE" $text
+}
+
 function Write-Warn($text) {
-  Write-Host "WARNING: $text" -ForegroundColor Yellow
+  Write-Message "WARNING" $text "Yellow"
 }
 
 function Write-Err($text) {
-  Write-Host "ERROR: $text" -ForegroundColor Red
+  Write-Message "ERROR" $text "Red"
 }
 
 function Read-ReleaseJson {
@@ -195,7 +213,7 @@ function Get-AppVariant($ets) {
   $found = @(Get-Applications | Where-Object { $null -ne $_.app.variants.PSObject.Properties[$appIdText] })
   if ($found.Count -eq 0) {
     $text = "AppId $appIdText from $appIdSource is not registered in $appsDir, openknx-release.json gets no application data"
-    if (($appId -shr 8) -eq 0xAF) { Write-Host "NOTE: $text" } else { Write-Warn $text }
+    if (($appId -shr 8) -eq 0xAF) { Write-Note $text } else { Write-Warn $text }
     return $null
   }
   $selected = @($found | Where-Object { !$_.app.supersededBy })[0]
@@ -272,19 +290,21 @@ function Test-BinaryNames($release) {
   $other = @($release.binaries | Where-Object { $_.deviceId -and $_.name -cnotmatch "^$([regex]::Escape("$($release.application.name)_$($_.deviceId)"))$info$" } | ForEach-Object { $_.name })
   if ($other.Count -gt 0) {
     $rule = "<name>_<deviceId>[_<info>]" + $(if ($variantName) { " with <info> ending in '$variantName'" } else { "" })
-    Write-Host "NOTE: binary names not following $($rule): $($other -join ', ')"
+    Write-Note "binary names not following $($rule): $($other -join ', ')"
   }
 }
 
 try {
   switch ($Step) {
     "Init" {
+      $null = New-Item -ItemType Directory -Force -Path (Split-Path $messageLog)
+      if (Test-Path -Path $messageLog -PathType Leaf) { Remove-Item -Path $messageLog }
       if (!(Test-Path -Path $appsDir -PathType Container)) {
-        Write-Host "NOTE: $appsDir not found (older OGM-HardwareConfig), openknx-release.json gets no application data"
+        Write-Note "$appsDir not found (older OGM-HardwareConfig), openknx-release.json gets no application data"
       }
       Write-ReleaseJson (New-Release)
       if (!(Test-Path -Path $devicesDir -PathType Container)) {
-        Write-Host "NOTE: $devicesDir not found (older OGM-HardwareConfig), the DEVICE_IDs of the binaries are not checked"
+        Write-Note "$devicesDir not found (older OGM-HardwareConfig), the DEVICE_IDs of the binaries are not checked"
       }
       Write-Host "Created $releaseJson" -ForegroundColor Blue
     }
@@ -336,14 +356,32 @@ try {
       Write-ReleaseJson $release
       Write-Host "Finished $releaseJson" -ForegroundColor Blue
     }
+    "Summary" {
+      $lines = @()
+      if (Test-Path -Path $messageLog -PathType Leaf) {
+        $lines = @(Get-Content -Path $messageLog -Encoding UTF8 | Where-Object { $_ })
+      }
+      Write-Host ""
+      if ($lines.Count -eq 0) {
+        Write-Host "openknx-release.json: no messages" -ForegroundColor Green
+      }
+      else {
+        Write-Host "openknx-release.json: $($lines.Count) message(s), also in $($messageLog):" -ForegroundColor Yellow
+        foreach ($line in $lines) {
+          if ($line.StartsWith("ERROR")) { Write-Host "  $line" -ForegroundColor Red }
+          elseif ($line.StartsWith("WARNING")) { Write-Host "  $line" -ForegroundColor Yellow }
+          else { Write-Host "  $line" }
+        }
+      }
+    }
     "Check" {
       $xmlFiles = @($EtsXml)
       if ([string]::IsNullOrEmpty($EtsXml)) {
         $xmlFiles = @(Get-ChildItem -Path $srcDir -Filter "*.xml" -ErrorAction SilentlyContinue | Where-Object { Select-String -Path $_.FullName -Pattern "<op:ETS" -Quiet } | ForEach-Object { "$srcDir/$($_.Name)" })
-        if ($xmlFiles.Count -eq 0) { Write-Host "NOTE: no xml with op:ETS found in $srcDir" }
+        if ($xmlFiles.Count -eq 0) { Write-Note "no xml with op:ETS found in $srcDir" }
       }
       if (!(Test-Path -Path $appsDir -PathType Container)) {
-        Write-Host "NOTE: $appsDir not found (older OGM-HardwareConfig), only BuildSuffix '-Beta' is checked"
+        Write-Note "$appsDir not found (older OGM-HardwareConfig), only BuildSuffix '-Beta' is checked"
       }
       foreach ($xmlFile in $xmlFiles) {
         $EtsXml = $xmlFile
@@ -355,5 +393,5 @@ try {
   }
 }
 catch {
-  Write-Host "WARNING: $Step of $releaseJson failed: $_" -ForegroundColor Yellow
+  Write-Warn "$Step of $releaseJson failed: $_"
 }
