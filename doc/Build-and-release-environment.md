@@ -354,6 +354,23 @@ Ein Test-Task sieht so aus (zu erkennen an *group: "test"*):
 
 Anzupassen ist hier nur der Name für den Benutzer die Info, was gebaut werden soll). 
 
+#### **Task für den Prüflauf**
+
+Der Prüflauf (`Build-ReleaseJson.ps1 Check`, siehe oben) prüft ohne Build in wenigen Sekunden die Haupt-XMLs in `src/` gegen die Applikationsliste in `lib/OGM-HardwareConfig/applications/` und schreibt nichts. Als Test-Task:
+
+    {
+        "label": "Release-Check",
+        "type": "shell",
+        "command": "lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1",
+        "args": [
+            "Check"
+        ],
+        "problemMatcher": [],
+        "group": "test"
+    },
+
+Der Task ist projektunabhängig und kann unverändert übernommen werden.
+
 #### **Task zum Bauen der knxprod**
 
 Um eine knxprod zu bauen, wird folgender Test-Task verwendet:
