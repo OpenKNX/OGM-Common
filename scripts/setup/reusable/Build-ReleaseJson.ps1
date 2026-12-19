@@ -11,7 +11,8 @@
 #        again in one block, so they are not lost in the build output
 #    Build-ReleaseJson.ps1 Check [-EtsXml <src/xml-file>]
 #        started by the developer, runs the checks of Init without a build and writes nothing:
-#        for the given xml or every xml in src/ with op:ETS, AppId from op:ETS
+#        for the given xml or every xml in src/ with op:ETS, AppId from op:ETS; ends with the number
+#        of messages and a note on the checks that only the release build can do
 #
 # A release always belongs to one variant, identified by its AppId (MAIN_OpenKnxId << 8 |
 # MAIN_ApplicationNumber in include/knxprod.h). A variant has a type ("release" or "dev") and
@@ -87,9 +88,11 @@ if (![string]::IsNullOrEmpty($ProjectDir)) {
   if (![string]::IsNullOrEmpty($EtsXml)) { $EtsXml = Join-Path $ProjectDir $EtsXml }
 }
 $appIdSource = $knxprodHeader
+$messageCount = 0
 
 # shows a message and, except in Check, appends it to $messageLog for Summary
 function Write-Message($level, $text, $color) {
+  $script:messageCount++
   if ($color) { Write-Host "${level}: $text" -ForegroundColor $color } else { Write-Host "${level}: $text" }
   if ($Step -ne "Check") {
     try { Add-Content -Path $messageLog -Value "${level}: $text" -Encoding UTF8 } catch { }
@@ -389,6 +392,10 @@ try {
         Write-Host "Checking $EtsXml" -ForegroundColor Blue
         $null = New-Release
       }
+      Write-Host ""
+      if ($messageCount -eq 0) { Write-Host "Check: no messages" -ForegroundColor Green }
+      else { Write-Host "Check: $messageCount message(s)" -ForegroundColor Yellow }
+      Write-Host "Only the release build checks the DEVICE_IDs of the firmwares and the firmware names (<name>_<deviceId>[_<info>]), as they need the build."
     }
   }
 }

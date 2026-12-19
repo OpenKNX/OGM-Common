@@ -275,7 +275,7 @@ Dieselben Prüfungen lassen sich ohne Build und ohne Release-Lauf starten, z.B. 
 
     lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1 Check
 
-Geprüft werden alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese), die Applikations-ID kommt dabei aus `OpenKnxId` und `ApplicationNumber` in `op:ETS`. Es wird nichts geschrieben. Nicht geprüft werden die Geräte der Binaries, denn sie stehen erst nach dem Build fest.
+Geprüft werden alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese), die Applikations-ID kommt dabei aus `OpenKnxId` und `ApplicationNumber` in `op:ETS`. Es wird nichts geschrieben. Am Ende stehen die Zahl der Meldungen (oder „no messages“) und der Hinweis, was nur der Release-Build prüft: die Geräte der Binaries und die Binary-Namen, denn sie stehen erst nach dem Build fest.
 
 #### **Readme-Release.txt**
 
