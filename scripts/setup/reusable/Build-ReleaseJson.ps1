@@ -33,7 +33,7 @@
 #
 # Binaries should be named <name>_<deviceId>[_<info>] (name of the application, DEVICE_ID; <info> is
 # optional for the variant Release and ends with the variant name, BuildSuffix without "-", otherwise,
-# e.g. Meter_REG1-Base, Meter_REG1-Base_Dev). Finish reports other names as NOTE.
+# e.g. Meter_REG1-Base, Meter_REG1-Base_Dev). Finish reports other names as NOTE, one per firmware.
 #
 # Problems are reported as ERROR (op:ETS not readable, the file has no beta and buildSuffixText),
 # WARNING (data is written, but without application data or contradicting op:ETS or the rules) or
@@ -281,7 +281,8 @@ function New-Release {
   return $release
 }
 
-# NOTE for binary names not following <name>_<deviceId>[_<info>]; needs application, op:ETS and deviceId
+# NOTE per firmware whose name does not follow <name>_<deviceId>[_<info>], with the expected name;
+# needs application, op:ETS and deviceId
 function Test-BinaryNames($release) {
   if ($null -eq $release.application) { return }
   $ets = $null
@@ -290,10 +291,12 @@ function Test-BinaryNames($release) {
   if ($null -eq $buildSuffix) { return }
   $variantName = $buildSuffix.TrimStart("-")
   $info = if ($variantName) { "_([A-Za-z0-9-]+-)?$([regex]::Escape($variantName))" } else { "(_[A-Za-z0-9-]+)?" }
-  $other = @($release.firmwares | Where-Object { $_.deviceId -and $_.name -cnotmatch "^$([regex]::Escape("$($release.application.name)_$($_.deviceId)"))$info$" } | ForEach-Object { $_.name })
-  if ($other.Count -gt 0) {
-    $rule = "<name>_<deviceId>[_<info>]" + $(if ($variantName) { " with <info> ending in '$variantName'" } else { "" })
-    Write-Note "binary names not following $($rule): $($other -join ', ')"
+  foreach ($firmware in @($release.firmwares | Where-Object { $_.deviceId })) {
+    $expected = "$($release.application.name)_$($firmware.deviceId)"
+    if ($firmware.name -cnotmatch "^$([regex]::Escape($expected))$info$") {
+      if ($variantName) { $expected += "_$variantName" }
+      Write-Note "firmware name '$($firmware.name)' should be '$expected'"
+    }
   }
 }
 
