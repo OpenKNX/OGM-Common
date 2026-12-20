@@ -18,6 +18,7 @@
 * Doc: Restore scripts and their modes in `doc/Build-and-release-environment.md`
 * Fix: Restore script did not detect the current hash of a dependency without `-Verbose` (`Get-GitInfo` returned `$null`), so the behavior differed with and without `-Verbose`. Now, as before only with `-Verbose`, a dependency that is already on the requested branch and hash is not checked out again (Hash mode: it stays on its branch instead of a detached HEAD)
 * Fix: Restore script reported "Cloned" also when an existing repository was only switched to another branch or when the clone failed
+* Feature: Release builds write `release/data/openknx-release.json` (app id, type, version, firmwares with device id; see `doc/Build-and-release-environment.md`), `Build-ReleaseJson.ps1 Check` runs the checks without a build
 
 ## 1.9.1: 2026-08-14
 

@@ -7,6 +7,7 @@ import os
 import subprocess
 import re
 import datetime
+import json
 
 class console_color:
     BLUE = '\033[94m'
@@ -168,6 +169,80 @@ with open("include/buildtime.h", "w") as build_file:
     build_file.write("#define BUILD_TIMESTAMP {}\n".format(build_timestamp))
 print("{}  Build: {}{}".format(console_color.CYAN, build_datetime, console_color.END))
 print()
+
+# ── Device identity ───────────────────────────────────────────────────────
+#
+# Writes .pio/build/<env>/openknx-build.json with the DEVICE_ID / DEVICE_NAME /
+# DEVICE_NO the firmware is built for; Build-ReleaseJson.ps1 copies them into
+# release/data/openknx-release.json. The values are resolved exactly like the
+# firmware sees them: the preprocessor of the active toolchain expands DEVICE_ID,
+# DEVICE_NAME and DEVICE_NO with the env's defines and include paths over include/hardware.h
+# (which pulls in the OGM-HardwareConfig headers and may define DEVICE_ID itself). A textual scan
+# of the headers is not an option, the nested #ifdef blocks decide which
+# definition applies. Envs without a DEVICE_ID get an empty object; deviceNo is
+# only written if DEVICE_NO is defined (as "0x" and 4 hex digits). Any problem
+# here is only reported, it never fails the build.
+
+def _generate_openknx_build_json():
+    from SCons.Subst import quote_spaces
+    print("{}Generate openknx-build.json{}".format(console_color.YELLOW, console_color.END))
+    build_info = {}
+    try:
+        # With the include paths of all libraries the command line exceeds the Windows
+        # limits, so the flags go into a response file. They are escaped the way
+        # PlatformIO does it for its own compiler calls (builder/tools/piomaxlen.py):
+        # GCC reads a backslash in a response file as an escape, so Windows paths use "/".
+        flags = projenv.subst_list("$CXXFLAGS $CCFLAGS $CPPFLAGS $_CPPDEFFLAGS $_CPPINCFLAGS")[0]
+        # dependency output (e.g. -MMD on ESP32) would write "-.d" for stdin into the project
+        args = []
+        skip_next = False
+        for flag in (str(flag) for flag in flags):
+            if skip_next:
+                skip_next = False
+            elif flag in ("-MF", "-MT", "-MQ"):
+                skip_next = True
+            elif flag not in ("-M", "-MM", "-MD", "-MMD", "-MP", "-MG") and not flag.startswith(("-MF", "-MT", "-MQ")):
+                args.append(quote_spaces(flag))
+        if os.name == "nt":
+            args = [re.sub(r"\\([^\"'\\]|$)", r"/\1", arg) for arg in args]
+        build_dir = env.subst("$BUILD_DIR")
+        os.makedirs(build_dir, exist_ok=True)
+        rsp_path = os.path.join(build_dir, "openknx-build.rsp")
+        with open(rsp_path, "w", encoding="utf-8") as rsp_file:
+            rsp_file.write(" ".join(args))
+        cxx = projenv.subst("$CXX")
+        cmd = [projenv.WhereIs(cxx) or cxx, "-x", "c++", "@" + rsp_path, "-E", "-P", "-"]
+        # the markers get the macros expanded, so DEVICE_ID PREFIX_ID "-X" style
+        # definitions come out as adjacent string literals and are joined here
+        snippet = "#include <hardware.h>\nOPENKNX_MARK_deviceId DEVICE_ID\nOPENKNX_MARK_deviceName DEVICE_NAME\nOPENKNX_MARK_deviceNo DEVICE_NO\n"
+        result = subprocess.run(cmd, input=snippet, capture_output=True,
+                                encoding="utf-8", errors="replace", env=projenv["ENV"], cwd=projenv.subst("$PROJECT_DIR"))
+        if result.returncode != 0:
+            print("{}  Preprocessing hardware.h failed: {}{}".format(console_color.YELLOW, result.stderr.strip(), console_color.END))
+        for key, value in re.findall(r'^OPENKNX_MARK_(\w+) (.*)$', result.stdout, re.MULTILINE):
+            if key == "deviceNo":
+                # numeric define; stays the bare name DEVICE_NO if it is not defined
+                number = re.fullmatch(r"\(*\s*(0[xX][0-9A-Fa-f]+|[0-9]+)[uUlL]*\s*\)*", value.strip())
+                if number:
+                    build_info[key] = "0x{:04X}".format(int(number.group(1), 0))
+                continue
+            literals = re.findall(r'"((?:[^"\\]|\\.)*)"', value)
+            if literals:
+                build_info[key] = "".join(literals)
+        if build_info:
+            print("{}  Device: {} ({}, {}){}".format(console_color.CYAN, build_info.get("deviceName"), build_info.get("deviceId"), build_info.get("deviceNo", "no DEVICE_NO"), console_color.END))
+        elif result.returncode == 0:
+            print("{}  No DEVICE_ID defined for {}{}".format(console_color.CYAN, env["PIOENV"], console_color.END))
+    except Exception as error:
+        print("{}  Could not determine device id: {}{}".format(console_color.YELLOW, error, console_color.END))
+    try:
+        with open(os.path.join(env.subst("$BUILD_DIR"), "openknx-build.json"), "w", encoding="utf-8") as build_file:
+            json.dump(build_info, build_file)
+    except Exception as error:
+        print("{}  Could not write openknx-build.json: {}{}".format(console_color.YELLOW, error, console_color.END))
+    print()
+
+_generate_openknx_build_json()
 
 # delete old file
 if os.path.isfile("lib/OGM-Common/include/knxprod.h"):

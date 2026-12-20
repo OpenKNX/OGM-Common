@@ -267,6 +267,37 @@ Dieses Skript macht alle Abschlussarbeiten nach einem Release-Build, räumt auf,
 
 Dieses Skript baut eine einzelne Release-Hardware-Version unter Berücksichtigung der Build-Skripte.
 
+#### **Build-ReleaseJson.ps1**
+
+Schreibt beim Release-Build `release/data/openknx-release.json`, eine maschinenlesbare Beschreibung des Releases neben der `content.xml`. Aufgerufen von den drei vorigen Skripten.
+
+Inhalt:
+
+- aus `op:ETS`: Applikations-ID, Typ (`release` oder `dev`), `buildSuffixText` (nur wenn nicht leer), Beta-Kennzeichen; dazu Version und Build-Zeitpunkt
+- `firmwares`: je Binary `DEVICE_ID`, `DEVICE_NAME` und `DEVICE_NO` (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt), Prozessor, Feature-Set, Upload-Wege, Pfade
+- `application`: der Eintrag der Applikation aus `lib/OGM-HardwareConfig/applications/` (mit `repo`, ohne Varianten); der Typ kommt aus deren Variante mit der Applikations-ID des Builds. Ohne Eintrag stehen dort `productName` aus `op:ETS` und der Typ aus `BuildSuffix` (Endung `-Dev` = `dev`)
+
+Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`): `<name>_<deviceId>[_<info>]`, z. B. `Meter_REG1-Base`, bei einer anderen Variante als Release mit deren Namen am Ende: `Meter_REG1-Base_Dev`.
+
+Meldungen brechen den Build nie ab:
+
+| Fall | Meldung |
+| --- | --- |
+| Applikations-ID nicht in `lib/OGM-HardwareConfig/applications/` | Warnung (bei internen IDs 0xAF Hinweis), Datei ohne `application` |
+| Abweichung zwischen Applikationseintrag und `op:ETS` | Warnung |
+| `DEVICE_ID` ohne Gerätedatei in `lib/OGM-HardwareConfig/devices/` | Warnung |
+| Binary-Name weicht ab | Hinweis mit dem erwarteten Namen |
+
+Alle Meldungen stehen zusätzlich in `.pio/openknx-release.log` und erscheinen am Ende des Release-Builds noch einmal gesammelt (`Build-ReleaseJson.ps1 Summary`).
+
+Prüflauf ohne Build, z. B. vor einem Release:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1 Check
+
+- prüft alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese); die Applikations-ID kommt aus `OpenKnxId` und `ApplicationNumber`
+- schreibt nichts; am Ende steht die Zahl der Meldungen
+- Geräte und Binary-Namen prüft nur der Release-Build, sie stehen erst nach dem Build fest
+
 #### **Readme-Release.txt**
 
 Dieses Textfile beschreibt, wie man ein OpenKNX-Release installiert und wird unverändert in das Setup kopiert.
@@ -343,6 +374,21 @@ Ein Test-Task sieht so aus (zu erkennen an *group: "test"*):
     },
 
 Anzupassen ist hier nur der Name für den Benutzer die Info, was gebaut werden soll). 
+
+#### **Task für den Prüflauf**
+
+Prüflauf (`Build-ReleaseJson.ps1 Check`, siehe oben) als Test-Task, projektunabhängig und unverändert übernehmbar:
+
+    {
+        "label": "Release-Check",
+        "type": "shell",
+        "command": "lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1",
+        "args": [
+            "Check"
+        ],
+        "problemMatcher": [],
+        "group": "test"
+    },
 
 #### **Task zum Bauen der knxprod**
 
