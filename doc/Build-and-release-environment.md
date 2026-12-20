@@ -269,13 +269,34 @@ Dieses Skript baut eine einzelne Release-Hardware-Version unter Berücksichtigun
 
 #### **Build-ReleaseJson.ps1**
 
-Dieses Skript wird von den drei vorigen Skripten aufgerufen und pflegt `release/data/openknx-release.json`, eine maschinenlesbare Beschreibung des Releases neben der `content.xml`: Applikations-ID, Typ (`release` oder `dev`), `buildSuffixText` (nur wenn nicht leer) und Beta-Kennzeichen aus `op:ETS`, Version, Build-Zeitpunkt sowie unter `firmwares` je Firmware `DEVICE_ID`/`DEVICE_NAME`/`DEVICE_NO` (aus der vom Build erzeugten `.pio/build/<env>/openknx-build.json`), Prozessor, Feature-Set, Upload-Wege und Firmware-Pfade. Eine `DEVICE_ID` ohne Gerätedatei in `lib/OGM-HardwareConfig/devices/` wird als Warnung gemeldet. Die Applikationen werden zentral in OGM-HardwareConfig gepflegt (`applications/`, eine Datei je Repo) und nur aus dem Submodul `lib/OGM-HardwareConfig/applications/` gelesen: Der Typ kommt aus der Variante mit der Applikations-ID des Builds, und diese Applikation (mit `repo` ihrer Datei, ohne ihre Varianten) wird als `application` eingebettet, damit das Release sich selbst beschreibt. Ohne Eintrag stehen dort `productName` aus `op:ETS` und der Typ aus `BuildSuffix` (Endung `-Dev` = `dev`). Probleme brechen den Build nicht ab: Fehlt die Applikations-ID in der Liste, entsteht die Datei ohne `application` (Warnung, bei internen IDs 0xAF nur Hinweis); Abweichungen von `op:ETS` werden als Warnung ausgegeben. Damit die Meldungen in der langen Ausgabe nicht untergehen, sammelt das Skript sie zusätzlich in `.pio/openknx-release.log` und gibt sie ganz am Ende des Release-Builds noch einmal in einem Block aus (`Build-ReleaseJson.ps1 Summary`, letzter Aufruf in `Build-Release-Postprocess.ps1`). Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`) sollen `<name>_<deviceId>[_<info>]` lauten, z. B. `Meter_REG1-Base` oder bei einer anderen Variante als Release mit deren Namen am Ende `Meter_REG1-Base_Dev`; andere Namen meldet der Build als Hinweis, je Firmware eine Zeile mit dem erwarteten Namen.
+Schreibt beim Release-Build `release/data/openknx-release.json`, eine maschinenlesbare Beschreibung des Releases neben der `content.xml`. Aufgerufen von den drei vorigen Skripten.
 
-Dieselben Prüfungen lassen sich ohne Build und ohne Release-Lauf starten, z.B. vor einem Release:
+Inhalt:
+
+- aus `op:ETS`: Applikations-ID, Typ (`release` oder `dev`), `buildSuffixText` (nur wenn nicht leer), Beta-Kennzeichen; dazu Version und Build-Zeitpunkt
+- `firmwares`: je Binary `DEVICE_ID`, `DEVICE_NAME` und `DEVICE_NO` (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt), Prozessor, Feature-Set, Upload-Wege, Pfade
+- `application`: der Eintrag der Applikation aus `lib/OGM-HardwareConfig/applications/` (mit `repo`, ohne Varianten); der Typ kommt aus deren Variante mit der Applikations-ID des Builds. Ohne Eintrag stehen dort `productName` aus `op:ETS` und der Typ aus `BuildSuffix` (Endung `-Dev` = `dev`)
+
+Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`): `<name>_<deviceId>[_<info>]`, z. B. `Meter_REG1-Base`, bei einer anderen Variante als Release mit deren Namen am Ende: `Meter_REG1-Base_Dev`.
+
+Meldungen brechen den Build nie ab:
+
+| Fall | Meldung |
+| --- | --- |
+| Applikations-ID nicht in `lib/OGM-HardwareConfig/applications/` | Warnung (bei internen IDs 0xAF Hinweis), Datei ohne `application` |
+| Abweichung zwischen Applikationseintrag und `op:ETS` | Warnung |
+| `DEVICE_ID` ohne Gerätedatei in `lib/OGM-HardwareConfig/devices/` | Warnung |
+| Binary-Name weicht ab | Hinweis mit dem erwarteten Namen |
+
+Alle Meldungen stehen zusätzlich in `.pio/openknx-release.log` und erscheinen am Ende des Release-Builds noch einmal gesammelt (`Build-ReleaseJson.ps1 Summary`).
+
+Prüflauf ohne Build, z. B. vor einem Release:
 
     lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1 Check
 
-Geprüft werden alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese), die Applikations-ID kommt dabei aus `OpenKnxId` und `ApplicationNumber` in `op:ETS`. Es wird nichts geschrieben. Am Ende stehen die Zahl der Meldungen (oder „no messages“) und der Hinweis, was nur der Release-Build prüft: die Geräte der Binaries und die Binary-Namen, denn sie stehen erst nach dem Build fest.
+- prüft alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese); die Applikations-ID kommt aus `OpenKnxId` und `ApplicationNumber`
+- schreibt nichts; am Ende steht die Zahl der Meldungen
+- Geräte und Binary-Namen prüft nur der Release-Build, sie stehen erst nach dem Build fest
 
 #### **Readme-Release.txt**
 
@@ -356,7 +377,7 @@ Anzupassen ist hier nur der Name für den Benutzer die Info, was gebaut werden s
 
 #### **Task für den Prüflauf**
 
-Der Prüflauf (`Build-ReleaseJson.ps1 Check`, siehe oben) prüft ohne Build in wenigen Sekunden die Haupt-XMLs in `src/` gegen die Applikationsliste in `lib/OGM-HardwareConfig/applications/` und schreibt nichts. Als Test-Task:
+Prüflauf (`Build-ReleaseJson.ps1 Check`, siehe oben) als Test-Task, projektunabhängig und unverändert übernehmbar:
 
     {
         "label": "Release-Check",
@@ -368,8 +389,6 @@ Der Prüflauf (`Build-ReleaseJson.ps1 Check`, siehe oben) prüft ohne Build in w
         "problemMatcher": [],
         "group": "test"
     },
-
-Der Task ist projektunabhängig und kann unverändert übernommen werden.
 
 #### **Task zum Bauen der knxprod**
 
