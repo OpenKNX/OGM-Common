@@ -201,14 +201,14 @@ function Get-BetaState($ets) {
 }
 
 # returns the applications with variants of lib/OGM-HardwareConfig/applications/ as
-# @{ file; app }, read once
+# @{ file; app }, read once; entries in basic mode ("catalog": "basic") are skipped
 function Get-Applications {
   if ($null -eq $script:applications) {
     $script:applications = @()
     foreach ($file in Get-ChildItem -Path $appsDir -Filter "*.json" | Where-Object { $_.Name -ne "schema.json" }) {
       try { $data = Get-Content -Path $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
       catch { Write-Warn "$appsDir/$($file.Name) is no valid JSON and is ignored"; continue }
-      if ($data.variants) { $script:applications += @{ file = "$appsDir/$($file.Name)"; app = $data } }
+      if ($data.variants -and $data.catalog -ne "basic") { $script:applications += @{ file = "$appsDir/$($file.Name)"; app = $data } }
     }
   }
   return $script:applications
