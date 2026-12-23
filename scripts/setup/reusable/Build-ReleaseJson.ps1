@@ -4,15 +4,16 @@
 #        from Build-Release-Preprocess.ps1, creates the file
 #    Build-ReleaseJson.ps1 AddProduct -PioEnv <pio-environment> -ProductName <product-name> ...
 #        from Build-Step.ps1, appends one firmware build to "firmwares"
-#    Build-ReleaseJson.ps1 Finish -Version <app-version> [-EtsXml <src/xml-file>]
+#    Build-ReleaseJson.ps1 Finish -Version <app-version>
 #        from Build-Release-Postprocess.ps1, adds appId, version and build time
 #    Build-ReleaseJson.ps1 Summary
 #        last call of Build-Release-Postprocess.ps1, shows all messages of Init, AddProduct and Finish
 #        again in one block, so they are not lost in the build output
 #    Build-ReleaseJson.ps1 Check [-EtsXml <src/xml-file>]
 #        started by the developer, runs the checks of Init without a build and writes nothing:
-#        for the given xml or every xml in src/ with op:ETS, AppId from op:ETS; ends with the number
-#        of messages and a note on the checks that only the release build can do
+#        for the given xml or every xml in src/ with op:ETS, AppId from op:ETS; also reports the calls
+#        of Build-Step.ps1 in scripts/Build-Release.ps1 with a fixed name and without -FixedName;
+#        ends with the number of messages and a note on the checks that only the release build can do
 #
 # A release always belongs to one variant, identified by its AppId (MAIN_OpenKnxId << 8 |
 # MAIN_ApplicationNumber in include/knxprod.h). A variant has a type ("release" or "dev") and
@@ -31,9 +32,12 @@
 # BuildSuffix (ending with "-Dev" = dev, otherwise release), or from -AppRelease if op:ETS is not
 # readable.
 #
-# Binaries should be named <name>_<deviceId>[_<info>] (name of the application, DEVICE_ID; <info> is
-# optional for the variant Release and ends with the variant name, BuildSuffix without "-", otherwise,
-# e.g. Meter_REG1-Base, Meter_REG1-Base_Dev). Finish reports other names as NOTE, one per firmware.
+# Binaries should be named like Build-Step.ps1 does with firmware name "[auto]" or "[auto]_<info>": name is
+# DEVICE_NAME, followed by " (<info>)" for "[auto]_<info>", the directory is DEVICE_NAME converted by
+# ConvertTo-FileName and the file is firmware-<deviceId>, both followed by _<info>. The variant is not part of the
+# names, see appId and type. Finish reports other names as WARNING, one per firmware, except for firmwares built
+# with -FixedName. These are marked with the temporary field fixedName, which Finish removes. Names of firmwares
+# without DEVICE_ID or DEVICE_NAME cannot be checked, AddProduct reports this (except with -FixedName).
 #
 # Problems are reported as ERROR (op:ETS not readable, the file has no beta and buildSuffixText),
 # WARNING (data is written, but without application data or contradicting op:ETS or the rules) or
@@ -47,7 +51,7 @@ param (
   [ValidateSet("Init", "AddProduct", "Finish", "Summary", "Check")]
   [string]$Step,
 
-  # Init, Check (EtsXml also Finish)
+  # Init, Check
   [string]$AppRelease,
   [string]$EtsXml,
 
@@ -61,6 +65,8 @@ param (
   [string]$OtaName,
   [switch]$WithIP,
   [switch]$WithTP,
+  [switch]$FixedName,    # no warning about names differing from "[auto]"
+  [string]$AutoWarning,  # problem of Build-Step.ps1 with firmware name "[auto]"
 
   # Finish
   [string]$Version,
@@ -70,12 +76,15 @@ param (
 
 $ErrorActionPreference = "Stop"
 
+. $PSScriptRoot/Build-FileName.ps1
+
 $releaseJson = "release/data/openknx-release.json"
 $buildInfo = ".pio/build/$PioEnv/openknx-build.json"
 $knxprodHeader = "include/knxprod.h"
 $appsDir = "lib/OGM-HardwareConfig/applications"
 $devicesDir = "lib/OGM-HardwareConfig/devices"
 $srcDir = "src"
+$buildScript = "scripts/Build-Release.ps1"
 $messageLog = ".pio/openknx-release.log"
 if (![string]::IsNullOrEmpty($ProjectDir)) {
   $releaseJson = Join-Path $ProjectDir $releaseJson
@@ -84,6 +93,7 @@ if (![string]::IsNullOrEmpty($ProjectDir)) {
   $appsDir = Join-Path $ProjectDir $appsDir
   $devicesDir = Join-Path $ProjectDir $devicesDir
   $srcDir = Join-Path $ProjectDir $srcDir
+  $buildScript = Join-Path $ProjectDir $buildScript
   $messageLog = Join-Path $ProjectDir $messageLog
   if (![string]::IsNullOrEmpty($EtsXml)) { $EtsXml = Join-Path $ProjectDir $EtsXml }
 }
@@ -281,21 +291,90 @@ function New-Release {
   return $release
 }
 
-# NOTE per firmware whose name does not follow <name>_<deviceId>[_<info>], with the expected name;
-# needs application, op:ETS and deviceId
+# WARNING per firmware whose names differ from the ones Build-Step.ps1 creates with firmware name "[auto]" or
+# "[auto]_<info>", with the expected names; needs deviceId and deviceName
 function Test-BinaryNames($release) {
-  if ($null -eq $release.application) { return }
-  $ets = $null
-  try { $ets = Get-EtsAttributes } catch { }
-  $buildSuffix = Get-EtsValue $ets "BuildSuffix"
-  if ($null -eq $buildSuffix) { return }
-  $variantName = $buildSuffix.TrimStart("-")
-  $info = if ($variantName) { "_([A-Za-z0-9-]+-)?$([regex]::Escape($variantName))" } else { "(_[A-Za-z0-9-]+)?" }
-  foreach ($firmware in @($release.firmwares | Where-Object { $_.deviceId })) {
-    $expected = "$($release.application.name)_$($firmware.deviceId)"
-    if ($firmware.name -cnotmatch "^$([regex]::Escape($expected))$info$") {
-      if ($variantName) { $expected += "_$variantName" }
-      Write-Note "firmware name '$($firmware.name)' should be '$expected'"
+  $firmwares = @($release.firmwares | Where-Object { $_.deviceId -and $_.deviceName })
+  foreach ($firmware in $firmwares) {
+    if ($firmware.fixedName) { continue }
+    $dir = Split-Path (Split-Path $firmware.firmware -Parent) -Leaf
+    $autoDir = ConvertTo-FileName $firmware.deviceName
+    $info = if ($dir -cmatch "^${autoDir}(_[A-Za-z0-9-]+)$") { $Matches[1] } else { "" }
+    $displayInfo = if ($info) { " ($($info.Substring(1)))" } else { "" }
+    $expected = "'$($firmware.deviceName.Trim())$displayInfo' ($autoDir$info/firmware-$(ConvertTo-FileName $firmware.deviceId)$info)"
+    $current = "'$($firmware.name)' ($dir/$((Split-Path $firmware.firmware -Leaf) -creplace '\.(uf2|factory\.bin|bin)$', ''))"
+    if ($current -cne $expected) {
+      $use = "'[auto]$info'"
+      # "[auto]" can be used only once per device
+      if (!$info -and @($firmwares | Where-Object { $_.deviceId -ceq $firmware.deviceId }).Count -gt 1) { $use = "'[auto]' or '[auto]_<info>'" }
+      Write-Warn "firmware $current should be $expected, use firmware name $use for Build-Step.ps1 (or -FixedName, if this name is intended)"
+    }
+  }
+}
+
+# returns the calls of Build-Step.ps1 in $buildScript as @{ line; <parameter> = <value> }, value is $null if it is
+# not a constant. The script is only parsed, not executed, so calls in comments are ignored and the calls of all
+# release types are found.
+function Get-BuildStepCalls {
+  $switches = @("DebugBuild", "FixedName")
+  $parameters = @("pioEnv", "firmwareName", "featureSet", "productName", "ProjectDir")  # in the order of Build-Step.ps1
+  $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($buildScript)
+  $tokens = $null
+  $errors = $null
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+  $commands = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] }, $true)
+  foreach ($command in $commands) {
+    $elements = @($command.CommandElements)
+    if ($elements[0].Extent.Text -notmatch '\bBuild-Step\.ps1\b') { continue }
+    $call = @{ line = $command.Extent.StartLineNumber }
+    $positional = @()
+    for ($i = 1; $i -lt $elements.Count; $i++) {
+      $element = $elements[$i]
+      if ($element -isnot [System.Management.Automation.Language.CommandParameterAst]) { $positional += $element; continue }
+      # like PowerShell accept abbreviated parameter names
+      $name = @(($switches + $parameters) | Where-Object { $_ -like "$($element.ParameterName)*" })[0]
+      if (!$name) { continue }
+      if ($switches -contains $name) { $call[$name] = !$element.Argument -or $element.Argument.Extent.Text -ne '$false'; continue }
+      $argument = $element.Argument
+      if (!$argument) { $i++; $argument = $elements[$i] }
+      $call[$name] = Get-ConstantValue $argument
+    }
+    foreach ($name in $parameters) {
+      if ($positional.Count -eq 0) { break }
+      if ($call.ContainsKey($name)) { continue }
+      $call[$name] = Get-ConstantValue $positional[0]
+      $positional = @($positional | Select-Object -Skip 1)
+    }
+    $call
+  }
+}
+
+# returns the value of an argument in a parsed script, $null if it is not a constant
+function Get-ConstantValue($ast) {
+  if ($ast -is [System.Management.Automation.Language.ConstantExpressionAst]) { return "$($ast.Value)" }
+  return $null
+}
+
+# WARNING per call of Build-Step.ps1 in $buildScript with a fixed name and without -FixedName
+function Test-BuildScript {
+  if (!(Test-Path -Path $buildScript -PathType Leaf)) {
+    Write-Note "$buildScript not found, the firmware names are not checked"
+    return
+  }
+  Write-Host "Checking $buildScript" -ForegroundColor Blue
+  $intended = "(or -FixedName, if this name is intended)"
+  foreach ($call in Get-BuildStepCalls) {
+    if ($call.FixedName) { continue }
+    $where = "$buildScript line $($call.line)"
+    if ($call.pioEnv) { $where += " ($($call.pioEnv))" }
+    if ($null -eq $call.firmwareName) {
+      Write-Note "${where}: the firmware name is not a constant and is not checked"
+    }
+    elseif ($call.firmwareName -notmatch '^\[auto\]') {
+      Write-Warn "${where}: fixed firmware name '$($call.firmwareName)', better use '[auto]' or '[auto]_<info>' $intended"
+    }
+    elseif ($call.productName) {
+      Write-Warn "${where}: fixed product name '$($call.productName)', better omit it, '[auto]' uses DEVICE_NAME $intended"
     }
   }
 }
@@ -315,6 +394,7 @@ try {
       Write-Host "Created $releaseJson" -ForegroundColor Blue
     }
     "AddProduct" {
+      if ($AutoWarning) { Write-Warn $AutoWarning }
       $product = [ordered]@{ name = $ProductName }
       # device identity as resolved by scripts/pio/prepare.py during the firmware build
       if (Test-Path -Path $buildInfo -PathType Leaf) {
@@ -323,8 +403,16 @@ try {
         if ($info.deviceName) { $product.deviceName = $info.deviceName }
         if ($info.deviceNo) { $product.deviceNo = $info.deviceNo }
       }
+      # without DEVICE_ID and DEVICE_NAME Finish cannot check the names; with AutoWarning this is already reported
+      $uncheckedHint = ""
+      if (!$FixedName -and !$AutoWarning) {
+        $uncheckedHint = ", its name could not be checked. Define DEVICE_ID and DEVICE_NAME for this hardware and use firmware name '[auto]' for Build-Step.ps1 (or -FixedName, if this name is intended)"
+      }
+      if ($product.Contains("deviceId") -and !$product.Contains("deviceName") -and $uncheckedHint) {
+        Write-Warn "no DEVICE_NAME known for $PioEnv, $ProductName is listed without deviceName in $releaseJson$uncheckedHint"
+      }
       if (!$product.Contains("deviceId")) {
-        Write-Warn "no DEVICE_ID known for $PioEnv, $ProductName is listed without deviceId in $releaseJson"
+        Write-Warn "no DEVICE_ID known for $PioEnv, $ProductName is listed without deviceId in $releaseJson$uncheckedHint"
       }
       elseif ((Test-Path -Path $devicesDir -PathType Container) -and !(Test-Path -Path (Join-Path $devicesDir "$($product.deviceId).json") -PathType Leaf)) {
         Write-Warn "DEVICE_ID '$($product.deviceId)' of $ProductName ($PioEnv) is not registered in $devicesDir"
@@ -337,6 +425,7 @@ try {
       $product.upload = $upload
       $product.firmware = "$FirmwareDir/$FirmwareName"
       if ($WithIP) { $product.ota = "$FirmwareDir/$OtaName" }
+      if ($FixedName) { $product.fixedName = $true }  # temporary, removed by Finish
       $release = Read-ReleaseJson
       $release.firmwares = @($release.firmwares) + @($product)
       Write-ReleaseJson $release
@@ -359,6 +448,7 @@ try {
       if ($null -ne $json.application) { $release.application = $json.application }
       $release.firmwares = @($json.firmwares)
       Test-BinaryNames $release
+      foreach ($firmware in $release.firmwares) { $firmware.PSObject.Properties.Remove("fixedName") }
       Write-ReleaseJson $release
       Write-Host "Finished $releaseJson" -ForegroundColor Blue
     }
@@ -395,10 +485,11 @@ try {
         Write-Host "Checking $EtsXml" -ForegroundColor Blue
         $null = New-Release
       }
+      Test-BuildScript
       Write-Host ""
       if ($messageCount -eq 0) { Write-Host "Check: no messages" -ForegroundColor Green }
       else { Write-Host "Check: $messageCount message(s)" -ForegroundColor Yellow }
-      Write-Host "Only the release build checks the DEVICE_IDs of the firmwares and the firmware names (<name>_<deviceId>[_<info>]), as they need the build."
+      Write-Host "Only the release build checks DEVICE_ID and DEVICE_NAME of the firmwares and shows the expected names for fixed ones, as this needs the build."
     }
   }
 }

@@ -267,6 +267,37 @@ Dieses Skript macht alle Abschlussarbeiten nach einem Release-Build, räumt auf,
 
 Dieses Skript baut eine einzelne Release-Hardware-Version unter Berücksichtigung der Build-Skripte.
 
+Mit `[auto]` als `firmwareName` kommen die Namen aus der Hardware-Definition, für die gebaut wird:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_DEVICE_UP1_PM_HF [auto] rp2040-tp
+
+ergibt `Firmware/OpenKNX-UP1-Praesenzmelder-Plus/firmware-UP1-PM-HF.uf2`:
+
+- `name` in `openknx-release.json`: der `DEVICE_NAME` unverändert, hier `OpenKNX UP1 Präsenzmelder+`
+- Verzeichnis und `Name` in `content.xml`: `DEVICE_NAME` als Dateiname geschrieben
+- Ein angegebener `productName` hat bei beiden Vorrang und wird unverändert übernommen.
+- Datei: `firmware-<DEVICE_ID>` mit der zum Feature-Set passenden Endung
+
+Regeln für den Dateinamen (`ConvertTo-FileName` in `Build-FileName.ps1`):
+
+- Umlaute werden zu zwei Buchstaben (`ä` zu `ae`, `ß` zu `ss`)
+- `+` am Ende wird zu `-Plus`, `-` am Ende zu `-Minus`
+- `.` wird zu `_`
+- Leerzeichen und alle anderen Sonderzeichen werden zu `-`, mehrere hintereinander zu einem
+
+Ohne `DEVICE_ID` oder `DEVICE_NAME` wird stattdessen das Environment ohne `release_` verwendet und eine Warnung ausgegeben. Jeder andere `firmwareName` wird unverändert übernommen.
+
+Mehrere Builds für dasselbe Gerät in einem Release brauchen einen Zusatz, sonst bricht der Build ab: `[auto]_<info>` hängt `_<info>` an Verzeichnis und Datei an (`<info>` nur aus `A-Z a-z 0-9 -`), beim `name` in `openknx-release.json` steht der Zusatz in Klammern. Ein angegebener `productName` bleibt auch hier unverändert. Beispiel `[auto]_WIFI`:
+
+    Firmware/OpenKNX-REG1-Multisensor-LAN_WIFI/firmware-REG1-LAN-SEN-Multi_WIFI.factory.bin
+    "name": "OpenKNX REG1 Multisensor LAN (WIFI)"
+
+Ist ein von `[auto]` abweichender Name beabsichtigt, unterdrückt `-FixedName` (als erster oder letzter Parameter) die Warnung darüber:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-Step.ps1 -FixedName release_DEVICE_UP1_PM_HF firmware-MeinName rp2040-tp
+
+Das gilt nur für diese Firmware und auch für `[auto]` mit eigenem `productName`. Die Namen ändern sich dadurch nicht, alle anderen Meldungen erscheinen weiterhin.
+
 #### **Build-ReleaseJson.ps1**
 
 Schreibt beim Release-Build `release/data/openknx-release.json`, eine maschinenlesbare Beschreibung des Releases neben der `content.xml`. Aufgerufen von den drei vorigen Skripten.
@@ -277,7 +308,9 @@ Inhalt:
 - `firmwares`: je Binary `DEVICE_ID`, `DEVICE_NAME` und `DEVICE_NO` (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt), Prozessor, Feature-Set, Upload-Wege, Pfade
 - `application`: der Eintrag der Applikation aus `lib/OGM-HardwareConfig/applications/` (mit `repo`, ohne Varianten); der Typ kommt aus deren Variante mit der Applikations-ID des Builds. Ohne Eintrag stehen dort `productName` aus `op:ETS` und der Typ aus `BuildSuffix` (Endung `-Dev` = `dev`)
 
-Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`): `<name>_<deviceId>[_<info>]`, z. B. `Meter_REG1-Base`, bei einer anderen Variante als Release mit deren Namen am Ende: `Meter_REG1-Base_Dev`.
+Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`): empfohlen ist `[auto]` oder `[auto]_<info>`, siehe [Build-Step.ps1](#build-stepps1). Feste Namen, auch die nach der früheren Konvention `<name>_<deviceId>[_<info>]`, funktionieren weiter. Weichen sie von dem ab, was `[auto]` ergibt, meldet der Release-Build eine Warnung mit den erwarteten Namen. So lassen sich Projekte schrittweise umstellen.
+
+Die Variante (z. B. Dev) ist nicht Teil der Namen, sie steht in `appId` und `type`. Wer sie an der Datei erkennen will, verwendet `[auto]_Dev`.
 
 Meldungen brechen den Build nie ab:
 
@@ -286,7 +319,10 @@ Meldungen brechen den Build nie ab:
 | Applikations-ID nicht in `lib/OGM-HardwareConfig/applications/` | Warnung (bei internen IDs 0xAF Hinweis), Datei ohne `application` |
 | Abweichung zwischen Applikationseintrag und `op:ETS` | Warnung |
 | `DEVICE_ID` ohne Gerätedatei in `lib/OGM-HardwareConfig/devices/` | Warnung |
-| Binary-Name weicht ab | Hinweis mit dem erwarteten Namen |
+| keine `DEVICE_ID` definiert | Warnung, Eintrag ohne `deviceId`; bei festem Namen mit dem Zusatz, dass der Name nicht geprüft werden konnte (entfällt mit `-FixedName`) |
+| nur `DEVICE_NAME` nicht definiert, fester Name | Warnung, dass der Name nicht geprüft werden konnte (entfällt mit `-FixedName`) |
+| `[auto]` ohne `DEVICE_ID` oder `DEVICE_NAME` | Warnung mit dem Ersatznamen |
+| `name`, Verzeichnis oder Dateiname weicht von `[auto]` bzw. `[auto]_<info>` ab | Warnung mit den erwarteten Namen, außer mit `-FixedName` |
 
 Alle Meldungen stehen zusätzlich in `.pio/openknx-release.log` und erscheinen am Ende des Release-Builds noch einmal gesammelt (`Build-ReleaseJson.ps1 Summary`).
 
@@ -295,8 +331,9 @@ Prüflauf ohne Build, z. B. vor einem Release:
     lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1 Check
 
 - prüft alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese); die Applikations-ID kommt aus `OpenKnxId` und `ApplicationNumber`
+- meldet für jeden Aufruf von `Build-Step.ps1` in `scripts/Build-Release.ps1` eine Warnung mit Zeilennummer, wenn er einen festen Namen (oder `[auto]` mit eigenem `productName`) und kein `-FixedName` hat. So ist schon vor dem Build sichtbar, was noch auf `[auto]` umzustellen ist. Auskommentierte Aufrufe zählen nicht. Steht der Name in einer Variablen, erscheint nur ein Hinweis, dass er nicht geprüft wurde
 - schreibt nichts; am Ende steht die Zahl der Meldungen
-- Geräte und Binary-Namen prüft nur der Release-Build, sie stehen erst nach dem Build fest
+- `DEVICE_ID` und `DEVICE_NAME` prüft nur der Release-Build, sie stehen erst nach dem Build fest. Deshalb nennt auch erst er die erwarteten Namen
 
 #### **Readme-Release.txt**
 
