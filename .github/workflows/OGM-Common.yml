@@ -57,7 +57,7 @@ jobs:
       matrix:
         include:
           - oam: OAM-RaumController
-            ref: v1
+            ref: v1dev
             prefix: RaumController
             target: Release
 
