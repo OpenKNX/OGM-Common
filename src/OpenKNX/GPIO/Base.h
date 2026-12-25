@@ -25,6 +25,12 @@ namespace OpenKNX
             virtual inline const bool isInitialized() { return false; }
             virtual inline void setInitState(const GPIOInitState state) {}
             virtual inline GPIOInitState getInitState() { return GPIOInitState::TypeUnknown; }
+
+            // optional self-healing, only implemented by some drivers
+            // returns false if the device lost its configuration/outputs or could not be read
+            virtual bool verify() { return true; }
+            // rewrite the expected configuration and outputs to the device
+            virtual bool reinit() { return false; }
         };
 
     } // namespace GPIO

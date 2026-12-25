@@ -9,6 +9,17 @@
 #                   different firmware names for different hardware builds within the same release.
 #                   There should always be an "Upload-Firmware-<firmwarename>.ps1" script delivered,
 #                   which installs this firmware.
+#                   With "[auto]" the names are taken from the hardware definition the firmware is built for:
+#                   the file is named firmware-<DEVICE_ID>, <product-name> (if not provided) is DEVICE_NAME
+#                   in a form usable as directory name (see Build-FileName.ps1), i.e.
+#                       Firmware/OpenKNX-UP1-Praesenzmelder-Plus/firmware-UP1-PM-HF.uf2
+#                   In openknx-release.json the unchanged DEVICE_NAME is used as name, i.e. "OpenKNX UP1 Taster".
+#                   If DEVICE_ID or DEVICE_NAME is not defined, <pio-environment> without "release_" is used
+#                   instead and a warning is shown.
+#                   Several builds for the same device within one release need "[auto]_<info>" (<info> consists of
+#                   A-Z a-z 0-9 -), which is appended to all names, i.e. "[auto]_WIFI":
+#                       Firmware/OpenKNX-REG1-Multisensor-LAN_WIFI/firmware-REG1-LAN-SEN-Multi_WIFI.factory.bin
+#                   and "OpenKNX REG1 Multisensor LAN (WIFI)" in openknx-release.json
 # <binary-format>   is interpreted as an enum with some depricated values (for compatibility):
 #                       bin (deprecated)   - old SAMD processor (deprecated)
 #                       uf2 (deprecated)   - RP2040 without OTA
@@ -26,14 +37,20 @@
 #                       rp2350-tpip (new)  - RP2350 with KNX and OTA
 #                       rp2350-iptp (new)  - RP2350 with KNX and OTA
 # <product-name>    (optional) is the name of the product. If not provided, the firmware name without
-#                   the "firmware-" prefix will be used.
+#                   the "firmware-" prefix will be used (for "[auto]" see <firmware-name>).
 # <project-dir>     is the directory path of the project.
+# -FixedName        (optional) the names are intended to differ from the ones "[auto]" creates: suppresses the warning
+#                   about this at the end of the release build, for this firmware only. All other warnings are still
+#                   shown, the names are not changed. Should be first or last parameter.
 #
 # This file does not require any changes and is project-independent.
 
 param (
   [Parameter(Mandatory = $false, HelpMessage="Initiate debug build, -DebugBuild should be first odr last parameter")]
   [switch]$DebugBuild,
+
+  [Parameter(Mandatory = $false, HelpMessage="Names differ intentionally from [auto], -FixedName should be first or last parameter")]
+  [switch]$FixedName,
 
   [Parameter(Mandatory = $true)]
   [ValidateNotNullOrEmpty()]
@@ -53,6 +70,17 @@ param (
   [Parameter(Mandatory = $false)]
   [string]$ProjectDir
 )
+
+# firmware name "[auto]" or "[auto]_<info>", checked before the time consuming build
+$isAutoName = $firmwareName -match '^\[auto\]'
+$autoInfo = ""
+if ($isAutoName) {
+  $autoInfo = $firmwareName.Substring("[auto]".Length)
+  if ($autoInfo -and $autoInfo -cnotmatch '^_[A-Za-z0-9-]+$') {
+    Write-Host "ERROR: Wrong firmware name '$firmwareName' in Build-Step, expected '[auto]' or '[auto]_<info>' (<info> consists of A-Z a-z 0-9 -)!" -ForegroundColor Red
+    exit 1
+  }
+}
 
 $buildMode = if ($DebugBuild) { "debug"} else { "run" }
 if ($IsMacOS -or $IsLinux) { ~/.platformio/penv/bin/pio $buildMode -e $pioEnv }
@@ -99,10 +127,42 @@ if ($featureSet -eq "bin") {
   exit 1
 }
 
+# firmware name "[auto]" or "[auto]_<info>": use DEVICE_ID and DEVICE_NAME as resolved by scripts/pio/prepare.py during the firmware build
+$autoWarning = ""
+$displayName = ""  # human readable product name for openknx-release.json
+if ($isAutoName) {
+  . $PSScriptRoot/Build-FileName.ps1
+  $buildInfo = ".pio/build/$pioEnv/openknx-build.json"
+  if (![string]::IsNullOrEmpty($ProjectDir)) { $buildInfo = Join-Path $ProjectDir $buildInfo }
+  $info = $null
+  if (Test-Path -Path $buildInfo -PathType Leaf) {
+    try { $info = Get-Content -Path $buildInfo -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { Write-Host "$buildInfo could not be read: $_" -ForegroundColor Yellow }
+  }
+  $envName = ConvertTo-FileName ($pioEnv -creplace '^release_', '')
+  $missing = @()
+
+  $deviceFileName = ConvertTo-FileName $info.deviceId
+  if (!$deviceFileName) { $deviceFileName = $envName; $missing += "DEVICE_ID" }
+  $firmwareName = "firmware-$deviceFileName$autoInfo"
+
+  if (!$productName) {
+    $displayName = "$($info.deviceName)".Trim()
+    $productName = ConvertTo-FileName $displayName
+    if (!$productName) { $displayName = $envName; $productName = $envName; $missing += "DEVICE_NAME" }
+    $productName += $autoInfo
+    if ($autoInfo) { $displayName += " ($($autoInfo.Substring(1)))" }
+  }
+  if ($missing) {
+    $autoWarning = "firmware name '[auto]' of ${pioEnv}: no $($missing -join ' and ') known, using '$envName' instead"
+  }
+}
+
 # if no product name is given, use firmware name without "firmware-" prefix
 if (!$productName) {
   $productName = $firmwareName.Replace("firmware-", "")
 }
+if (!$displayName) { $displayName = $productName }
 
 # Create source and target path for firmware
 $CopyItem_Source = ".pio/build/$pioEnv/firmware.$binaryFormat"
@@ -117,6 +177,12 @@ if (![string]::IsNullOrEmpty($ProjectDir)) {
   $CopyItem_Target_Dir = Join-Path $ProjectDir $CopyItem_Target_Dir
 }
 $CopyItem_Target = Join-Path $CopyItem_Target_Dir $CopyItem_Target_Name
+
+# with "[auto]" a second build for the same device would silently overwrite the first one
+if ($isAutoName -and (Test-Path -Path $CopyItem_Target_Dir)) {
+  Write-Host "ERROR: $CopyItem_Target_Dir already exists. Several builds for the same device need different firmware names '[auto]_<info>' ($pioEnv)!" -ForegroundColor Red
+  exit 1
+}
 
 # Check if firmware is available and copy it to release
 Write-Host "The $PioEnv firmware is available as $CopyItem_Source"
@@ -211,6 +277,7 @@ if (Test-Path -Path $releaseTarget -PathType Leaf) {
   $XMLContent = "         <Product Name=""$productName"" Firmware=""../Firmware/$CopyItem_Target_Device/$CopyItem_Target_Name"" Processor=""$processor"" />"
   $lineExists = Select-String -Path $fileName -Pattern $XMLContent -Quiet
   if (-not $lineExists) { Add-Content -Path $releaseTarget -Value $XMLContent }
+  & $PSScriptRoot/Build-ReleaseJson.ps1 AddProduct -PioEnv $pioEnv -ProductName $displayName -Processor $processor -FeatureSet $featureSet -FirmwareDir "Firmware/$CopyItem_Target_Device" -FirmwareName $CopyItem_Target_Name -OtaName "$firmwareName.$OTAbinaryFormat" -WithIP:$withIP -WithTP:$withTP -AutoWarning $autoWarning -FixedName:$FixedName -ProjectDir $ProjectDir
 }
 else {
   Write-Host "ERROR - Buildstep: $releaseTarget could not be found!" -ForegroundColor Red

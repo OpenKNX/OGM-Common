@@ -156,6 +156,7 @@ if (Test-Path -Path $releaseTarget -PathType Leaf) {
   Add-Content -Path $releaseTarget "    <ETSapp Name=""$($settings.targetName)"" XmlFile=""$($settings.targetName).xml"" />"
   Add-Content -Path $releaseTarget "    <Products>"
   Write-Host "Created $releaseTarget" -ForegroundColor Blue 
+  & $PSScriptRoot/Build-ReleaseJson.ps1 Init -AppRelease $settings.appRelease -EtsXml "src/$($settings.releaseName).xml" -ProjectDir $ProjectDir
 }
 else {
   Write-Host "Pre - ERROR: $releaseTarget could not be found!" -ForegroundColor Red

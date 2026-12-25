@@ -127,6 +127,36 @@ Die obigen Schritte erfolgen automatisiert vom Build-Script und werden weiter un
 
 > Die Konsequenz ist, dass es in keinem OpenKNX-Projekt die Datei hardware.h geben darf.
 
+## **Restore-Skripte**
+
+Die von einem Projekt verwendeten Module stehen mit Commit-Hash, Branch und URL in der Datei `dependencies.txt` im Projektverzeichnis. Die Restore-Skripte klonen diese Module neben das Projektverzeichnis (`../<Modulname>`), bringen sie auf den gewünschten Stand und legen im `lib`-Verzeichnis symbolische Links darauf an.
+
+Die Skripte liegen in
+
+    lib/OGM-Common/scripts/restore/
+
+und werden bei einem Release-Build in das `restore`-Verzeichnis des Projekts kopiert. Sie werden aus dem `restore`-Verzeichnis heraus gestartet, z.B.
+
+    cd restore
+    ./Restore-Dependencies-Branch.ps1
+
+Das eigentliche Skript ist `Restore-Dependencies.ps1`, der Parameter `-GitCheckoutMode` bestimmt, auf welchen Stand die Module gebracht werden. Die übrigen Skripte sind Wrapper mit einem anderen Standardwert für diesen Parameter:
+
+| Skript | GitCheckoutMode | Ergebnis |
+|--------|-----------------|----------|
+| `Restore-Dependencies.ps1` | `Hash` (Standard) | Checkout des Commits aus `dependencies.txt`, die Module stehen auf einem **Detached HEAD**. |
+| `Restore-Dependencies-Branch.ps1` | `Branch` | Checkout des Branches aus `dependencies.txt` und `git pull --ff-only`, also der neueste Stand des Branches. Der Hash wird ignoriert. |
+| `Restore-Dependencies-HashReset.ps1` | `HashReset` | Checkout des Branches aus `dependencies.txt` und anschließend `git reset --hard <Hash>`. Die Module stehen exakt auf dem Hash, aber auf dem Branch (kein Detached HEAD) und sind ggf. "behind" gegenüber origin. Gedacht für Release-Builds auf exakt den Ständen aus `dependencies.txt`. |
+| `Restore-Dependencies-LinksOnly.ps1` | `None` | Keine Git-Operation, es werden nur die symbolischen Links neu angelegt. |
+
+> **Achtung beim Modus HashReset:** `git reset --hard` verwirft lokale Änderungen und lokale Commits auf dem Branch. Damit dabei nichts verloren geht, wird ein Modul **nicht** angefasst und das Skript endet mit einem Fehler (Exit-Code 1), wenn
+>
+> * der Hash nach `git fetch` lokal nicht existiert oder nicht Teil des Remote-Branches ist,
+> * das Modul uncommittete Änderungen an versionierten Dateien hat,
+> * der lokale Branch (oder ein Detached HEAD) Commits enthält, die auf keinem Remote-Branch liegen.
+>
+> Das gilt auch, wenn ein Modul bereits auf Branch und Hash steht. In diesen Fällen müssen die Änderungen zuerst committet und gepusht, gestasht oder verworfen werden. Unversionierte Dateien bleiben unberührt.
+
 ## **Build-Skripte**
 
 Um einen "Build auf Knopfdruck" - wie von PlatformIO unterstützt - auch in OpenKNX zu ermöglichen, wird ein Build-Skript vor dem eigentlichen PIO-Buildvorgang ausgeführt. Die build-Skripte findet man in 
@@ -237,6 +267,74 @@ Dieses Skript macht alle Abschlussarbeiten nach einem Release-Build, räumt auf,
 
 Dieses Skript baut eine einzelne Release-Hardware-Version unter Berücksichtigung der Build-Skripte.
 
+Mit `[auto]` als `firmwareName` kommen die Namen aus der Hardware-Definition, für die gebaut wird:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_DEVICE_UP1_PM_HF [auto] rp2040-tp
+
+ergibt `Firmware/OpenKNX-UP1-Praesenzmelder-Plus/firmware-UP1-PM-HF.uf2`:
+
+- `name` in `openknx-release.json`: der `DEVICE_NAME` unverändert, hier `OpenKNX UP1 Präsenzmelder+`
+- Verzeichnis und `Name` in `content.xml`: `DEVICE_NAME` als Dateiname geschrieben
+- Ein angegebener `productName` hat bei beiden Vorrang und wird unverändert übernommen.
+- Datei: `firmware-<DEVICE_ID>` mit der zum Feature-Set passenden Endung
+
+Regeln für den Dateinamen (`ConvertTo-FileName` in `Build-FileName.ps1`):
+
+- Umlaute werden zu zwei Buchstaben (`ä` zu `ae`, `ß` zu `ss`)
+- `+` am Ende wird zu `-Plus`, `-` am Ende zu `-Minus`
+- `.` wird zu `_`
+- Leerzeichen und alle anderen Sonderzeichen werden zu `-`, mehrere hintereinander zu einem
+
+Ohne `DEVICE_ID` oder `DEVICE_NAME` wird stattdessen das Environment ohne `release_` verwendet und eine Warnung ausgegeben. Jeder andere `firmwareName` wird unverändert übernommen.
+
+Mehrere Builds für dasselbe Gerät in einem Release brauchen einen Zusatz, sonst bricht der Build ab: `[auto]_<info>` hängt `_<info>` an Verzeichnis und Datei an (`<info>` nur aus `A-Z a-z 0-9 -`), beim `name` in `openknx-release.json` steht der Zusatz in Klammern. Ein angegebener `productName` bleibt auch hier unverändert. Beispiel `[auto]_WIFI`:
+
+    Firmware/OpenKNX-REG1-Multisensor-LAN_WIFI/firmware-REG1-LAN-SEN-Multi_WIFI.factory.bin
+    "name": "OpenKNX REG1 Multisensor LAN (WIFI)"
+
+Ist ein von `[auto]` abweichender Name beabsichtigt, unterdrückt `-FixedName` (als erster oder letzter Parameter) die Warnung darüber:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-Step.ps1 -FixedName release_DEVICE_UP1_PM_HF firmware-MeinName rp2040-tp
+
+Das gilt nur für diese Firmware und auch für `[auto]` mit eigenem `productName`. Die Namen ändern sich dadurch nicht, alle anderen Meldungen erscheinen weiterhin.
+
+#### **Build-ReleaseJson.ps1**
+
+Schreibt beim Release-Build `release/data/openknx-release.json`, eine maschinenlesbare Beschreibung des Releases neben der `content.xml`. Aufgerufen von den drei vorigen Skripten.
+
+Inhalt:
+
+- aus `op:ETS`: Applikations-ID, Typ (`release` oder `dev`), `buildSuffixText` (nur wenn nicht leer), Beta-Kennzeichen; dazu Version und Build-Zeitpunkt
+- `firmwares`: je Binary `DEVICE_ID`, `DEVICE_NAME` und `DEVICE_NO` (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt), Prozessor, Feature-Set, Upload-Wege, Pfade
+- `application`: der Eintrag der Applikation aus `lib/OGM-HardwareConfig/applications/` (mit `repo`, ohne Varianten); der Typ kommt aus deren Variante mit der Applikations-ID des Builds. Ohne Eintrag stehen dort `productName` aus `op:ETS` und der Typ aus `BuildSuffix` (Endung `-Dev` = `dev`)
+
+Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`): empfohlen ist `[auto]` oder `[auto]_<info>`, siehe [Build-Step.ps1](#build-stepps1). Feste Namen, auch die nach der früheren Konvention `<name>_<deviceId>[_<info>]`, funktionieren weiter. Weichen sie von dem ab, was `[auto]` ergibt, meldet der Release-Build eine Warnung mit den erwarteten Namen. So lassen sich Projekte schrittweise umstellen.
+
+Die Variante (z. B. Dev) ist nicht Teil der Namen, sie steht in `appId` und `type`. Wer sie an der Datei erkennen will, verwendet `[auto]_Dev`.
+
+Meldungen brechen den Build nie ab:
+
+| Fall | Meldung |
+| --- | --- |
+| Applikations-ID nicht in `lib/OGM-HardwareConfig/applications/` | Warnung (bei internen IDs 0xAF Hinweis), Datei ohne `application` |
+| Abweichung zwischen Applikationseintrag und `op:ETS` | Warnung |
+| `DEVICE_ID` ohne Gerätedatei in `lib/OGM-HardwareConfig/devices/` | Warnung |
+| keine `DEVICE_ID` definiert | Warnung, Eintrag ohne `deviceId`; bei festem Namen mit dem Zusatz, dass der Name nicht geprüft werden konnte (entfällt mit `-FixedName`) |
+| nur `DEVICE_NAME` nicht definiert, fester Name | Warnung, dass der Name nicht geprüft werden konnte (entfällt mit `-FixedName`) |
+| `[auto]` ohne `DEVICE_ID` oder `DEVICE_NAME` | Warnung mit dem Ersatznamen |
+| `name`, Verzeichnis oder Dateiname weicht von `[auto]` bzw. `[auto]_<info>` ab | Warnung mit den erwarteten Namen, außer mit `-FixedName` |
+
+Alle Meldungen stehen zusätzlich in `.pio/openknx-release.log` und erscheinen am Ende des Release-Builds noch einmal gesammelt (`Build-ReleaseJson.ps1 Summary`).
+
+Prüflauf ohne Build, z. B. vor einem Release:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1 Check
+
+- prüft alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese); die Applikations-ID kommt aus `OpenKnxId` und `ApplicationNumber`
+- meldet für jeden Aufruf von `Build-Step.ps1` in `scripts/Build-Release.ps1` eine Warnung mit Zeilennummer, wenn er einen festen Namen (oder `[auto]` mit eigenem `productName`) und kein `-FixedName` hat. So ist schon vor dem Build sichtbar, was noch auf `[auto]` umzustellen ist. Auskommentierte Aufrufe zählen nicht. Steht der Name in einer Variablen, erscheint nur ein Hinweis, dass er nicht geprüft wurde
+- schreibt nichts; am Ende steht die Zahl der Meldungen
+- `DEVICE_ID` und `DEVICE_NAME` prüft nur der Release-Build, sie stehen erst nach dem Build fest. Deshalb nennt auch erst er die erwarteten Namen
+
 #### **Readme-Release.txt**
 
 Dieses Textfile beschreibt, wie man ein OpenKNX-Release installiert und wird unverändert in das Setup kopiert.
@@ -313,6 +411,21 @@ Ein Test-Task sieht so aus (zu erkennen an *group: "test"*):
     },
 
 Anzupassen ist hier nur der Name für den Benutzer die Info, was gebaut werden soll). 
+
+#### **Task für den Prüflauf**
+
+Prüflauf (`Build-ReleaseJson.ps1 Check`, siehe oben) als Test-Task, projektunabhängig und unverändert übernehmbar:
+
+    {
+        "label": "Release-Check",
+        "type": "shell",
+        "command": "lib/OGM-Common/scripts/setup/reusable/Build-ReleaseJson.ps1",
+        "args": [
+            "Check"
+        ],
+        "problemMatcher": [],
+        "group": "test"
+    },
 
 #### **Task zum Bauen der knxprod**
 

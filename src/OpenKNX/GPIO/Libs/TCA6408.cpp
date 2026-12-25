@@ -21,6 +21,10 @@ bool TCA6408::begin()
 {
   if ((_address < 0x20) || (_address > 0x21)) return false;
   if (! isConnected()) return false;
+  //  take over the current device state into the shadow registers (keeps the behaviour of the former read-modify-write on warm restart)
+  uint8_t val;
+  if (readRegister(TCA6408_OUTPUT_PORT_REGISTER, val)) _shadowOutput = val;
+  if (readRegister(TCA6408_CONFIGURATION_PORT, val)) _shadowConfig = val;
   return true;
 }
 
@@ -55,13 +59,11 @@ bool TCA6408::pinMode1(uint8_t pin, uint8_t mode)   //  pin = 0..7
         return false;
     }
 
-    uint8_t val = readRegister(TCA6408_CONFIGURATION_PORT);
+    //  use the shadow register instead of reading back: a failed read would otherwise write garbage
     uint8_t mask = 1 << pin;
-    if (mode == INPUT)  val |= mask;
-    if (mode == OUTPUT) val &= ~mask;
-    writeRegister(TCA6408_CONFIGURATION_PORT, val);
-    _error = TCA6408_OK;
-    return true;
+    if (mode == INPUT)  _shadowConfig |= mask;
+    if (mode == OUTPUT) _shadowConfig &= ~mask;
+    return writeRegister(TCA6408_CONFIGURATION_PORT, _shadowConfig);
 }
 
 
@@ -73,13 +75,11 @@ bool TCA6408::write1(uint8_t pin, uint8_t value)   //  pin = 0..7
         return false;
     }
 
-    uint8_t val = readRegister(TCA6408_OUTPUT_PORT_REGISTER);
+    //  use the shadow register instead of reading back: a failed read would otherwise write garbage
     uint8_t mask = 1 << pin;
-    if (value) val |= mask;
-    else val &= ~mask;
-    writeRegister(TCA6408_OUTPUT_PORT_REGISTER, val);
-    _error = TCA6408_OK;
-    return true;
+    if (value) _shadowOutput |= mask;
+    else _shadowOutput &= ~mask;
+    return writeRegister(TCA6408_OUTPUT_PORT_REGISTER, _shadowOutput);
 }
 
 
@@ -136,12 +136,14 @@ uint8_t TCA6408::getPolarity(uint8_t pin)
 //
 bool TCA6408::pinMode8(uint8_t mask)
 {
+  _shadowConfig = mask;
   return writeRegister(TCA6408_CONFIGURATION_PORT, mask);
 }
 
 
 bool TCA6408::write8(uint8_t mask)
 {
+    _shadowOutput = mask;
     return writeRegister(TCA6408_OUTPUT_PORT_REGISTER, mask);
 }
 
@@ -199,18 +201,39 @@ bool TCA6408::writeRegister(uint8_t reg, uint8_t value)
 
 uint8_t TCA6408::readRegister(uint8_t reg)
 {
+  uint8_t value = 0;
+  readRegister(reg, value);
+  return value;
+}
+
+
+bool TCA6408::readRegister(uint8_t reg, uint8_t &value)
+{
   _wire->beginTransmission(_address);
   _wire->write(reg);
-  int rv = _wire->endTransmission();
-  if (rv != 0)
+  if (_wire->endTransmission() != 0 || _wire->requestFrom(_address, (uint8_t)1) != 1)
   {
     _error = TCA6408_I2C_ERROR;
-    return rv;
+    return false;
   }
-  else
-  {
-    _error = TCA6408_OK;
-  }
-  _wire->requestFrom(_address, (uint8_t)1);
-  return _wire->read();
+  value = _wire->read();
+  _error = TCA6408_OK;
+  return true;
+}
+
+
+bool TCA6408::verify()
+{
+  uint8_t output, config;
+  return readRegister(TCA6408_OUTPUT_PORT_REGISTER, output) && output == _shadowOutput &&
+         readRegister(TCA6408_CONFIGURATION_PORT, config) && config == _shadowConfig;
+}
+
+
+bool TCA6408::rewriteRegisters()
+{
+  //  output first, so pins get the right level when switched to output
+  bool ok = writeRegister(TCA6408_OUTPUT_PORT_REGISTER, _shadowOutput);
+  ok &= writeRegister(TCA6408_CONFIGURATION_PORT, _shadowConfig);
+  return ok;
 }

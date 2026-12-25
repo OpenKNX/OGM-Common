@@ -2,13 +2,24 @@
 
 ## upcoming releases
 
+* Fix (GPIO, TCA6408): `write1()`/`pinMode1()` used read-modify-write without checking the read. A failed I2C read wrote garbage (error code or 0xFF) into the output/configuration register. Output and configuration are cached (shadow registers) now, reads are checked
+* Feature (GPIO): Optional `OPENKNX_GPIO_RESETS` (reset pin per expander like `OPENKNX_GPIO_INTS`, `0xFF` = none, driven actively high from `init()` on), `OPENKNX_GPIO_TIMEOUT` (Wire timeout) and `OPENKNX_GPIO_CHECK_INTERVAL` (self-healing of an expander that lost its state, TCA6408 only)
+* Update: Use the new TPUart 2.0 API (needs knx 2.5.0 / TPUart 2.0.0): `registerFrameCallback()` instead of `registerReceivedFrame()`, `bcuStateName()` instead of `getBcuStateInfo()`, and the RP2040 interface without the ignored `irq`/`dma` parameters
+* Feature (Console): Detailed BCU statistics in the `bcu` command (chip, baud rate, bus load, tick timing, RX/TX counters, queue peaks, errors). The search buffer values of the old output are gone, as TPUart 2.0 has no search buffer
 * Update: Increase minimum OpenKNXproducer version to 4.3.12 (from 4.3.5 in Common.share.xml)
   * Resulting changes:
     * Disable ReadOnInitFlag for KOs
     * Small HOTFIX: DPT 251.600 (RGBW) check was incorrect (expected 4 Bytes, correct are 6 Bytes).
 * Fix (ESP32): GPIO expanders did not build on ESP32 — `GPIO::Manager::init()` called `setSDA()`/`setSCL()`, which only exist in arduino-pico. On ESP32 the pins are now passed to `OPENKNX_GPIO_WIRE.begin(sda, scl)` instead; the `OPENKNX_GPIO_SDA`/`OPENKNX_GPIO_SCL` defines are unchanged
 * Fix(TZ): Definition for "UTC +6 Stunden" was broken
+* Update: RTTStream to 1.4.1 (with "Update to Segger RTT v7.92")
 * (Development) Feature: Optional long runtime warning (above configurable threshold) for module loop runtime
+* Feature: Restore script mode `HashReset` (wrapper `Restore-Dependencies-HashReset.ps1`): checks out the branch from `dependencies.txt` and resets it to the pinned hash, so a release can be built on exactly these versions without a detached HEAD. Refuses to touch a dependency with uncommitted changes, unpushed local commits or a hash that is unknown or not part of the branch, and exits with code 1 in that case
+* Doc: Restore scripts and their modes in `doc/Build-and-release-environment.md`
+* Fix: Restore script did not detect the current hash of a dependency without `-Verbose` (`Get-GitInfo` returned `$null`), so the behavior differed with and without `-Verbose`. Now, as before only with `-Verbose`, a dependency that is already on the requested branch and hash is not checked out again (Hash mode: it stays on its branch instead of a detached HEAD)
+* Fix: Restore script reported "Cloned" also when an existing repository was only switched to another branch or when the clone failed
+* Feature: Release builds write `release/data/openknx-release.json` (app id, type, version, firmwares with device id; see `doc/Build-and-release-environment.md`), `Build-ReleaseJson.ps1 Check` runs the checks without a build
+* Feature: Firmware name `[auto]` for `Build-Step.ps1`: `name` in `openknx-release.json` is `DEVICE_NAME`, the directory is `DEVICE_NAME` written as file name, the file is named `firmware-<DEVICE_ID>`; `[auto]_<info>` adds `<info>` to all of them for several builds for the same device (see `doc/Build-and-release-environment.md`). Fixed names still work, the release build warns if they differ from the `[auto]` names (suppressed by `-FixedName`), `Build-ReleaseJson.ps1 Check` reports them without a build
 
 ## 1.9.1: 2026-08-14
 
