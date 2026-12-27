@@ -71,6 +71,7 @@ else {
 
 $appVersion = "$appMajor.$appMinor"
 $appVersion = "$appVersion.$appRev"
+& $PSScriptRoot/Build-ReleaseJson.ps1 Finish -Version $appVersion
 
 
 # create dependency file
@@ -102,3 +103,6 @@ if (Test-Path -Path $releaseTemp -PathType Leaf ) {
 else {
   Write-Host "ERROR: $($settings.targetName)-$($settings.appRelease)-$appVersion.zip could not be created!"
 }
+
+# all messages about openknx-release.json once more at the end, where they are not lost in the build output
+& $PSScriptRoot/Build-ReleaseJson.ps1 Summary

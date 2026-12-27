@@ -8,6 +8,7 @@ run-name: Check OGM-Common Module Build
 on:
   push:
     branches:
+      - test/actions
       - v1dev
       - v1
   pull_request:
@@ -56,7 +57,7 @@ jobs:
       matrix:
         include:
           - oam: OAM-RaumController
-            ref: v1
+            ref: v1dev
             prefix: RaumController
             target: Release
 
@@ -68,24 +69,25 @@ jobs:
           #   prefix: StateEngine
           #   target: DFA16-Release
 
-    uses: ./.github/workflows/openknx-ofm-check.yml
+    uses: openknx/actions/.github/workflows/openknx-ofm-check.yml@v0
     with:
+      # use repo vars for ofm and ofm_ref
+      ofm_prefix: BASE
       oam: ${{ matrix.oam }}
-      ref: ${{ matrix.ref }}
-      KNXPROD_PREFIX: ${{ matrix.prefix }}
+      oam_ref: ${{ matrix.ref }}
       target: ${{ matrix.target }}
-      # restore_branch: ${{ matrix.restore_branch }}
-      restore_branch: false
+      KNXPROD_PREFIX: ${{ matrix.prefix }}
 
   # This job runs only when the workflow is started manually (workflow_dispatch).
   # It uses the input fields above so you can run one specific combination on demand.
   manual:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     name: Manual check for '${{ github.event.inputs.oam }}' in '${{ github.event.inputs.ref }}'
-    uses: ./.github/workflows/openknx-ofm-check.yml
+    uses: openknx/actions/.github/workflows/openknx-ofm-check.yml@v0
     with:
+      ofm_prefix: BASE
       oam: ${{ github.event.inputs.oam }}
-      ref: ${{ github.event.inputs.ref }}
+      oam_ref: ${{ github.event.inputs.ref }}
       KNXPROD_PREFIX: ${{ github.event.inputs.KNXPROD_PREFIX }}
       target: ${{ github.event.inputs.target }}
       restore_branch: ${{ github.event.inputs.restore_branch == 'true' }}

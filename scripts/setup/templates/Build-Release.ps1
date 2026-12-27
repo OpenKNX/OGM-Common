@@ -38,6 +38,18 @@ if (!$?) { exit 1 }
 # ../OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_RP2040 firmware uf2
 # if (!$?) { exit 1 }
 
+# firmware name "[auto]": directory and file name are taken from DEVICE_NAME and DEVICE_ID of the hardware
+# ../OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_DEVICE_REG1_BASE [auto] rp2040-tp
+# if (!$?) { exit 1 }
+
+# firmware name "[auto]_<info>": further build for the same device, _<info> is appended to directory and file name
+# ../OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_DEVICE_REG1_BASE_BlueLEDS [auto]_BlueLEDS rp2040-tp
+# if (!$?) { exit 1 }
+
+# -FixedName: the name differs intentionally from "[auto]", no warning about this at the end of the build
+# ../OGM-Common/scripts/setup/reusable/Build-Step.ps1 -FixedName release_DEVICE_REG1_BASE firmware-MyName rp2040-tp
+# if (!$?) { exit 1 }
+
 # # build firmware for PiPico-BCU-Connector
 # ../OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_PiPico_BCU_Connector firmware_PiPico_BCU_Connector uf2
 # if (!$?) { exit 1 }
