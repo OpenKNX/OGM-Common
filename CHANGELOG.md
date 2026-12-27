@@ -12,6 +12,7 @@
     * Small HOTFIX: DPT 251.600 (RGBW) check was incorrect (expected 4 Bytes, correct are 6 Bytes).
 * Fix (Time/Sun): Sun-rise/-set were calculated by UTC day, not local day
   * BREAKING Change: Provide sun-rise/set as DateTime as day may differ in utc
+* Fix #149: Set `tm_yday` (Without Changing any Other Field) in `DateTime::toTm(tm&)`
 * Fix (ESP32): GPIO expanders did not build on ESP32 — `GPIO::Manager::init()` called `setSDA()`/`setSCL()`, which only exist in arduino-pico. On ESP32 the pins are now passed to `OPENKNX_GPIO_WIRE.begin(sda, scl)` instead; the `OPENKNX_GPIO_SDA`/`OPENKNX_GPIO_SCL` defines are unchanged
 * Fix(TZ): Definition for "UTC +6 Stunden" was broken
 * Update: RTTStream to 1.4.1 (with "Update to Segger RTT v7.92")
