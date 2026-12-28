@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/OpenKNX/OGM-Common/blob/v1/scripts/setup/build.schema.json",
+  "title": "OpenKNX Hardwarekonfiguration: src/<OAM>.build.json",
+  "description": "Geräte, für die ein OAM Firmware baut, mit Build-Info und Hardware-Werten für die ETS. Beschreibung: OGM-Common/doc/Hardwarekonfiguration.md. Nicht im Schema prüfbar und deshalb Aufgabe des OpenKNXproducer: Gerät in der Device-Registry, Parameternamen und Werte, eindeutige Einträge (Gerät und info), eindeutige pioEnv, vorhandenes Bild, Aufteilung von text auf zwei Textelemente.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["OpenKnxContentType", "OpenKnxFormatVersion", "devices"],
+  "properties": {
+    "$schema": {
+      "description": "Verweis auf dieses Schema, für die Prüfung im Editor.",
+      "type": "string"
+    },
+    "OpenKnxContentType": {
+      "description": "Inhaltstyp, Kopf aller OpenKNX-JSONs.",
+      "const": "OpenKNX/ApplicationBuild"
+    },
+    "OpenKnxFormatVersion": {
+      "description": "Formatversion, Kopf aller OpenKNX-JSONs: v und SemVer (vMAJOR.MINOR.PATCH), beginnt bei v1.0.0; MAJOR steigt bei einer inkompatiblen Änderung.",
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "devices": {
+      "description": "Ein Eintrag je Firmware. Mehrere Firmwares für ein Gerät unterscheidet info.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/device" }
+    }
+  },
+  "$defs": {
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["build"],
+      "anyOf": [
+        { "required": ["id"] },
+        { "required": ["no"] }
+      ],
+      "dependentRequired": { "name": ["id", "no"] },
+      "properties": {
+        "id": {
+          "description": "DEVICE_ID, wie id in der Device-Registry. id oder no genügt, stehen beide da, müssen sie zusammenpassen.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "no": {
+          "description": "DEVICE_NO, wie no in der Device-Registry: 16 Bit, vierstellig hexadezimal mit Großbuchstaben. 0x0000 und 0xFFFF sind ungültig.",
+          "type": "string",
+          "pattern": "^0x[0-9A-F]{4}$",
+          "not": { "enum": ["0x0000", "0xFFFF"] }
+        },
+        "name": {
+          "description": "DEVICE_NAME. Nur für Geräte, die nicht in der Device-Registry stehen, sie brauchen id, no und name. Sonst gilt der Name der Registry.",
+          "type": "string",
+          "minLength": 1
+        },
+        "info": {
+          "description": "Nur bei mehreren Firmwares für ein Gerät, z. B. WIFI. Erscheint in der ETS hinter dem Gerätenamen und wird an den Firmware-Namen [auto] angehängt. Ein geändertes info ist für die ETS ein neues Gerät.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]+$"
+        },
+        "image": {
+          "description": "Bild des Geräts für die ETS, Pfad relativ zu dieser Datei.",
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "description": "Infotext für die ETS. Der Producer teilt ihn an einem Zeilenumbruch oder Leerzeichen auf zwei Textelemente zu je 255 Zeichen auf.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 510
+        },
+        "url": {
+          "description": "Link zu weiteren Informationen, z. B. Anleitung oder Wiki-Seite. Die ETS zeigt ihn in einem Feld, das man nicht ändern, aber kopieren kann.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://\\S+$",
+          "maxLength": 255
+        },
+        "build": { "$ref": "#/$defs/build" },
+        "hwConfig": {
+          "description": "Hardware-Werte: Parametername mit Modul-Prefix und Wert, z. B. SWA_VisibleChannels. BASE_ModuleEnabled_<Prefix> schaltet ein Modul ab. Fehlende Parameter bekommen ihren Default.",
+          "$ref": "#/$defs/parameters"
+        },
+        "removed": {
+          "description": "Parameter, die es in der Applikation nicht mehr gibt, mit ihrem letzten Wert. Producer und Build-Skript ignorieren sie.",
+          "$ref": "#/$defs/parameters"
+        },
+        "nowarn": {
+          "description": "Warnungen des Producers, die für diesen Eintrag unterdrückt werden. Fehler lassen sich nicht unterdrücken.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id"],
+            "properties": {
+              "id": { "description": "Nummer der Warnung.", "type": "integer", "minimum": 0 },
+              "regex": { "description": "Nur Warnungen, deren Text dazu passt.", "type": "string", "format": "regex", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "build": {
+      "description": "Parameter für Build-Step.ps1 (OGM-Common/scripts/setup/reusable).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pioEnv", "featureSet"],
+      "properties": {
+        "pioEnv": {
+          "description": "Name des PlatformIO-Env ohne env:, z. B. release_SHELLY_PLUS_1.",
+          "type": "string",
+          "minLength": 1
+        },
+        "featureSet": {
+          "description": "Prozessor und Übertragungswege der Firmware. bin, uf2 und esp32 sind veraltet.",
+          "enum": [
+            "esp32-ip", "esp32-tp", "esp32-tpip", "esp32-iptp",
+            "rp2040-ip", "rp2040-tp", "rp2040-tpip", "rp2040-iptp",
+            "rp2350-ip", "rp2350-tp", "rp2350-tpip", "rp2350-iptp",
+            "bin", "uf2", "esp32"
+          ]
+        },
+        "firmwareName": {
+          "description": "Name der Firmware-Datei. Fehlt er, gilt [auto]: Der Name kommt aus DEVICE_ID, ergänzt um info.",
+          "type": "string",
+          "pattern": "^(\\[auto\\]|[^\\[\\]]+)$",
+          "default": "[auto]"
+        },
+        "productName": {
+          "description": "Produktname im Release. Fehlt er, bildet ihn Build-Step.ps1.",
+          "type": "string",
+          "minLength": 1
+        },
+        "fixedName": {
+          "description": "true: firmwareName und productName weichen absichtlich von [auto] ab, die Warnung dazu entfällt.",
+          "type": "boolean",
+          "default": false
+        },
+        "onlyFor": {
+          "description": "Nur für diese Build-Arten bauen und in der ETS anbieten. Fehlt es, gilt der Eintrag für alle.",
+          "$ref": "#/$defs/buildKinds"
+        },
+        "debugFor": {
+          "description": "Für diese Build-Arten als Debug-Build bauen.",
+          "$ref": "#/$defs/buildKinds"
+        }
+      }
+    },
+    "buildKinds": {
+      "description": "Eine oder mehrere Build-Arten, wie beim Aufruf von Build-Release.ps1, z. B. Beta, Release, Big.",
+      "oneOf": [
+        { "$ref": "#/$defs/buildKind" },
+        { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/buildKind" } }
+      ]
+    },
+    "buildKind": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]+$"
+    },
+    "parameters": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9]+_\\S+$" },
+      "additionalProperties": { "type": ["boolean", "number", "string"] }
+    }
+  }
+}

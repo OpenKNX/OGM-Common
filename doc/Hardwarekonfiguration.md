@@ -1,0 +1,369 @@
+# **Hardwarekonfiguration für OpenKNX-Geräte**
+
+> **Status: Entwurf, noch nicht umgesetzt.** Dieses Dokument beschreibt Anforderungen und Vorgehen. Die Tests in der ETS können einzelne Punkte
+> noch ändern.
+
+Kurze Begriffe: *OAM* ist eine OpenKNX-Applikation, *HW-Werte* sind Parameter, die von der Hardware abhängen (z. B. die Zahl der Relais),
+*Device-Registry* sind die Gerätedateien in `OGM-HardwareConfig/devices`.
+
+## Ausgangslage
+
+Eine OpenKNX-Applikation (OAM) läuft auf verschiedener Hardware, OAM-Shelly z. B. auf 28 Shellys. Die ETS zeigt heute die Obermenge aller
+Parameter. Künftig wählt man die Hardware in der ETS aus oder liest sie vom Gerät, danach erscheinen nur noch passende Parameter. Das
+Verfahren ist für alle OAMs gleich. Ein Agent hilft den anderen Projektmitgliedern bei der Umstellung.
+
+## Ziele und Grenzen
+
+- Je Gerät lässt sich jeder Parameter setzen und jedes Modul ausblenden.
+- Eine ausgewählte Hardware bleibt bei Firmware- und Applikations-Updates erhalten.
+- Ohne Auswahl („Alles“) gelten die Defaults aus dem XML, also das heutige Verhalten.
+- Ein OAM ohne Build-JSON ändert sich nicht.
+- Nicht vorgesehen: Pin-Auswahl, GPIO-Konfliktprüfung, QR-Code (stattdessen eine kopierbare URL), HW-Werte aus der Firmware lesen (über 255 Byte, zu viele Roundtrips).
+
+## Überblick
+
+```
+src/Shelly.build.json (pflegt der Entwickler)          Device-Registry (Name, Nummer)
+        |                                                        |
+        +--> OpenKNXproducer: prüft, setzt Daten in die Vorlagen aus OGM-Common ein --> knxprod
+        |                     schreibt src/Shelly.build.proposal.json (Vorschlag)
+        +--> Build-Skript:    baut die Firmware je Eintrag
+        +--> prepare.py:      gibt der Firmware ihr "info" mit --> Antwort auf "Vom Gerät lesen"
+```
+
+## Das JSON
+
+Eine Datei je OAM für alle Build-Arten: `src/<OAM>.build.json`, z. B. `Shelly.build.json`. `<OAM>` ist der `sourceName` aus
+`OpenKNX-Build-Settings.ps1`, also der Name der Haupt-XML ohne Build-Art.
+
+- Der Producer findet die Datei neben der Haupt-XML über den Namen. Zu `Shelly.xml` und `Shelly-Release.xml` gehört
+  `Shelly.build.json`. Eine Zeile im XML ist nicht nötig. Gibt es die Datei nicht, ändert sich an der knxprod nichts.
+- `prepare.py` sucht `src/*.build.json`. Mehr als eine Datei ist ein Fehler.
+
+```json
+{
+  "$schema": "../lib/OGM-Common/scripts/setup/build.schema.json",
+  "OpenKnxContentType": "OpenKNX/ApplicationBuild",
+  "OpenKnxFormatVersion": "v1.0.0",
+  "devices": [
+    {
+      "id": "SHELLY-PLUS-1",
+      "text": "1 Relais (potentialfrei), 1 Schalteingang, keine Leistungsmessung.",
+      "build": { "pioEnv": "release_SHELLY_PLUS_1", "featureSet": "esp32-ip" },
+      "hwConfig": {
+        "SWA_VisibleChannels": 1,
+        "SWA_HardwareVariantHasTemperature": true,
+        "SWA_HardwareVariantCanMeasure": false,
+        "SWA_HardwareVariantHasFrontControls": false,
+        "SWA_HardwareVariantHasPowerLossDetection": false,
+        "BI_VisibleChannels": 1,
+        "SHC_VisibleChannels": 0,
+        "PWR_VisibleChannels": 1,
+        "PWR_HardwareHasFrequency": false,
+        "PWR_HardwareHasPowerFactor": false,
+        "SLED_VisibleChannels": 1,
+        "BLE_VisibleChannels": 10,
+        "BASE_ModuleEnabled_SWA": true,
+        "BASE_ModuleEnabled_BI": true,
+        "BASE_ModuleEnabled_BLE": true,
+        "BASE_ModuleEnabled_SHC": false,
+        "BASE_ModuleEnabled_PWR": false,
+        "BASE_ModuleEnabled_SLED": false,
+        "BASE_ModuleEnabled_LED": false
+      }
+    },
+    {
+      "id": "SHELLY-2PM-GEN3",
+      "image": "Baggages/Hardware/SHELLY-2PM-GEN3.png",
+      "text": "2 Relais oder 1 Rollladen, 2 Schalteingänge, Leistungsmessung je Relais (ADE7953).",
+      "url": "https://device.openknx.de/SHELLY-2PM-GEN3",
+      "build": { "pioEnv": "release_SHELLY_2PM_GEN3", "featureSet": "esp32-ip" },
+      "hwConfig": {
+        "SWA_VisibleChannels": 2,
+        "SWA_HardwareVariantHasTemperature": true,
+        "SWA_HardwareVariantCanMeasure": true,
+        "SWA_HardwareVariantHasFrontControls": false,
+        "SWA_HardwareVariantHasPowerLossDetection": false,
+        "BI_VisibleChannels": 2,
+        "SHC_VisibleChannels": 1,
+        "PWR_VisibleChannels": 2,
+        "PWR_HardwareHasFrequency": true,
+        "PWR_HardwareHasPowerFactor": true,
+        "SLED_VisibleChannels": 1,
+        "BLE_VisibleChannels": 10,
+        "BASE_ModuleEnabled_SWA": true,
+        "BASE_ModuleEnabled_BI": true,
+        "BASE_ModuleEnabled_BLE": true,
+        "BASE_ModuleEnabled_SHC": true,
+        "BASE_ModuleEnabled_PWR": true,
+        "BASE_ModuleEnabled_SLED": false,
+        "BASE_ModuleEnabled_LED": false
+      }
+    },
+    {
+      "id": "SHELLY-I4-GEN3",
+      "text": "4 Schalteingänge, kein Relais.",
+      "build": { "pioEnv": "release_SHELLY_I4_GEN3", "featureSet": "esp32-ip" },
+      "hwConfig": {
+        "SWA_VisibleChannels": 1,
+        "SWA_HardwareVariantHasTemperature": false,
+        "SWA_HardwareVariantCanMeasure": false,
+        "SWA_HardwareVariantHasFrontControls": false,
+        "SWA_HardwareVariantHasPowerLossDetection": false,
+        "BI_VisibleChannels": 4,
+        "SHC_VisibleChannels": 0,
+        "PWR_VisibleChannels": 1,
+        "PWR_HardwareHasFrequency": false,
+        "PWR_HardwareHasPowerFactor": false,
+        "SLED_VisibleChannels": 1,
+        "BLE_VisibleChannels": 10,
+        "BASE_ModuleEnabled_SWA": false,
+        "BASE_ModuleEnabled_BI": true,
+        "BASE_ModuleEnabled_BLE": true,
+        "BASE_ModuleEnabled_SHC": false,
+        "BASE_ModuleEnabled_PWR": false,
+        "BASE_ModuleEnabled_SLED": false,
+        "BASE_ModuleEnabled_LED": false
+      }
+    }
+  ]
+}
+```
+
+Sonderfälle: mehrere Firmwares für ein Gerät, Angabe nur mit Nummer, nicht registriertes Gerät. `hwConfig` ist hier weggelassen.
+
+```json
+{ "id": "REG1-LAN-SEN-Multi", "info": "WIFI",
+  "build": { "pioEnv": "release_DEVICE_REG1_WIFI_SEN_MULTI", "featureSet": "esp32-ip", "onlyFor": ["Beta", "Testers"], "debugFor": "Beta" } }
+
+{ "no": "0x2511", "build": { "pioEnv": "release_SHELLY_PLUG_S_GEN3", "featureSet": "esp32-ip" } }
+
+{ "id": "MEIN-GERAET", "name": "Mein privates Gerät", "no": "0xF001",
+  "build": { "pioEnv": "release_MEIN_GERAET", "featureSet": "rp2040-tp" },
+  "nowarn": [ { "id": 15 }, { "id": 16, "regex": "LOG_SomeParameter" } ],
+  "removed": { "SWA_OldParameter": 3 } }
+```
+
+| Feld | Bedeutung |
+|---|---|
+| `id`, `no` | `DEVICE_ID` und `DEVICE_NO`, eines von beiden genügt. Der Producer sucht das Gerät damit in `OGM-HardwareConfig/devices/`. Stehen beide da, müssen sie zusammenpassen |
+| `info` | Nur bei mehreren Firmwares für ein Gerät, Zeichen `A-Z a-z 0-9 -`. Erscheint im Dropdown als „… (WIFI)“, das Build-Skript macht daraus `[auto]_WIFI` |
+| `name` | Nur für Geräte, die nicht in der Registry stehen. Sie brauchen `id`, `no` und `name`. Steht das Gerät in der Registry, gilt deren Name |
+| `image` | Optional, Pfad relativ zum JSON, höchstens 500 px breit |
+| `text` | Optional, Infotext für zwei Textelemente zu je 255 Zeichen. Der Producer teilt ihn an einem Zeilenumbruch oder Leerzeichen |
+| `url` | Optional, Link zu weiteren Informationen, höchstens 255 Zeichen. Ersetzt den QR-Code |
+| `build` | Pflicht. Parameter von `Build-Step.ps1`: `pioEnv`, `featureSet`, optional `firmwareName` (sonst `[auto]`), `productName`, `fixedName` |
+| `build.onlyFor` | Optional: nur für diese Build-Arten bauen, einzeln oder als Array. Namen wie beim Aufruf des Build-Skripts, z. B. `Beta`, `Release`, `Big`, `Testers`. Fehlt das Feld, gilt der Eintrag für alle |
+| `build.debugFor` | Optional: für diese Build-Arten als Debug-Build, einzeln oder als Array (braucht OAM-RaumController) |
+| `hwConfig` | Parameter mit Namen und Wert. Was fehlt, bekommt den Default. Ja/Nein-Parameter stehen als `true`/`false` |
+| `removed` | Entfallene Parameter mit letztem Wert. Producer und Build-Skript ignorieren den Abschnitt |
+| `nowarn` | Unterdrückt Warnungen nur für dieses Gerät, `regex` ist optional. Fehler lassen sich nicht unterdrücken |
+
+Regeln:
+
+- Felder, die es auch in der Device-Registry gibt, heißen gleich (`id`, `name`, `no`, dazu die drei Kopfzeilen).
+- Ein Eintrag ist durch das Gerät und `info` eindeutig. Nicht mehr unterstützte Geräte löscht der Entwickler einfach.
+- „Alles“ steht nicht im JSON. Wer es ändern will, ändert die Defaults im XML.
+- Hat ein Gerät ein Modul nicht, wird das Modul abgeschaltet. Eine Kanalzahl 0 erlauben die meisten Module nicht (Minimum 1).
+- Werte abgeschalteter Module werden genauso ausgewertet und gesetzt, denn der Anwender kann das Modul trotzdem einschalten.
+- Ja/Nein-Parameter sind alle mit 1 Bit (`PT-CheckBox`, `PT-OnOffYesNo`). Der Producer schreibt sie im Vorschlag als `true`/`false`, liest auch
+  0/1 und setzt in das JavaScript 0/1 ein.
+- Modul-Kästchen stehen nur für hardwareabhängige Module im JSON. Andere wie LOG oder MTR fasst das Skript nicht an, sonst schaltete der
+  Knopf Module wieder ein, die der Anwender abgeschaltet hat.
+- Hardwareabhängig ist ein Modul, wenn sein `<Channel>` in der `*.share.xml` mit `op:hardwareDefault="true"` markiert ist. Das Kästchen
+  entsteht erst im Producer, der `<Channel>` ist aber fester Teil des Moduls, und genau ihn blendet das Kästchen aus. So entscheidet wie bei
+  den Parametern der Modulentwickler. Für Sonderfälle trägt der Entwickler des OAM ein Kästchen von Hand in die `hwConfig` ein.
+
+## Verhalten in der ETS
+
+Die Seite liegt in OGM-Common:
+
+```
+Gerät auswählen
+Gerätetyp   [ Shelly 2PM Gen3                v ]
+            [ Werte aus gewählter Hardware übernehmen ]   [ Vom Gerät lesen ]
+(i) Beide Knöpfe überschreiben geänderte Hardware-Werte.
+(!) Die Werte der gewählten Hardware sind noch nicht übernommen.           <- nur wenn nötig, zusätzlich Markierung im Baum
+[Bild auf ganzer Breite]
+2 Relais oder 1 Rollladen, 2 Schalteingänge, ...
+Weitere Informationen   [ https://device.openknx.de/SHELLY-2PM-GEN3 ]      <- nur mit url, nicht änderbar, aber kopierbar
+```
+
+- **Bild:** Es steht auf ganzer Breite, der Text darunter. Die ETS skaliert Bilder nicht, sie schneidet sie an der Spaltenbreite ab.
+- **URL:** Aus einem `ParameterSeparator` oder einem Parameter mit `Access="Read"` kann man in der ETS nicht kopieren. Jedes Gerät mit `url`
+  hat deshalb ein eigenes, änderbares Feld mit der URL als Default. Das Dropdown blendet das passende ein. Eine `ParameterCalculation` je Feld
+  setzt Änderungen sofort zurück: Das Feld ist ihr Eingang und Ausgang, die URL steht in `LRTransformationParameters`. Der `AliasName` muss
+  auf beiden Seiten verschieden sein, sonst schlägt das Signieren fehl. Darunter steht, dass man die URL nur kopieren kann.
+
+- **Dropdown:** „Alles“ (Wert 0, Default), dann die Geräte, für die der aktuelle Build Firmware baut (`onlyFor`). Fehlt der gewählte
+  Wert nach einem Update, fällt die ETS auf „Alles“ zurück.
+- **Übernehmen:** setzt die Werte ohne Gerät, bei „Alles“ die Defaults.
+- **Vom Gerät lesen:** liest `DEVICE_NO` und `info`, stellt das Dropdown um und übernimmt die Werte. Ist das Gerät nicht im Dropdown, kommt
+  eine Meldung, und nichts ändert sich.
+- **Build-Art:** Der Producer leitet sie aus dem Namen der Haupt-XML ab, wie `OpenKNX-Build-Settings.ps1`: `Shelly.xml` = `Beta`,
+  `Shelly-Release.xml` = `Release`, `PMmodul-Big.xml` = `Big`. Eine neue Option für den Aufruf ist nicht nötig.
+- **Hinweis:** Je Gerät gibt es eine Prüfzahl über seine `hwConfig` („Alles“ = 0). Der unsichtbare Parameter „HW-Stand“ merkt sich die zuletzt
+  übernommene. Weichen beide ab, erscheint der Hinweis: nach einem Update mit geänderten Werten und wenn nur das Dropdown umgestellt wurde, auch auf „Alles“.
+- Sichtbare HW-Werte darf der Anwender ändern. Passt die Auswahl nicht zum programmierten Gerät, passiert nichts.
+- Der Abschnitt „Abgleich mit dem Gerät“ auf der Seite „Module“ (zwei Knöpfe) wird abgelöst, zwei Wege sind nicht sinnvoll. Ein OAM mit
+  Build-JSON schaltet ihn mit `%BASE_ShowSyncModulesButton%` = 0 ab. Die Modul-Kästchen selbst bleiben. Sind alle OAMs umgestellt, die ihn
+  nutzen (LogicModule, RaumController, SensorModule, SensorModuleExtension), entfällt er in Common samt Abfrage `158/2`.
+- Blendet ein Wechsel KOs aus, trennt die ETS deren Gruppenadressen. Die ETS6 fragt vorher nach, die ETS5 nicht. Das ist so akzeptiert, die
+  ETS5 wird nicht mehr lange produktiv sein. Eigenes bauen wir dafür nicht.
+
+**Was ein Applikations-Update übersteht:** Die ETS vergleicht nur die Nummer hinter `_R-`. Ist sie gleich, übernimmt sie den alten Wert, wenn er
+zuweisungskompatibel ist und in die Grenzen des neuen Typs passt. Sonst gilt der Default. Ob der Parameter aktiv ist, spielt keine Rolle.
+Werte abgeschalteter Module bleiben also erhalten.
+
+**Parameter** in Common, alle ohne Gerätespeicher, mit fester ID, festem Typ und festen Grenzen. Sie stehen auf der Hardware-Seite:
+
+| Parameter | Inhalt |
+|---|---|
+| Dropdown | `DEVICE_NO` in Bit 0–15, darüber eine 15-Bit-Prüfzahl aus `info` (ohne `info` 0). Der Wert hängt nicht von der Reihenfolge im JSON ab. `op:configTransfer="never"` |
+| HW-Stand | 31-Bit-Prüfzahl der übernommenen Werte, Default 0, `Access="None"` |
+| Übernommene Hardware | Dropdown-Wert der übernommenen Werte, Default 0, `Access="None"` |
+
+**Ablauf des Skripts**, für beide Knöpfe gleich:
+
+1. Zielwerte bestimmen: Defaults aller HW-Parameter, darüber die Werte des Geräts. So bleiben beim Wechsel keine alten Werte stehen.
+   HW-Parameter sind alle, die in irgendeiner `hwConfig` stehen oder mit `op:hardwareDefault` markiert sind.
+2. Alte Werte merken.
+3. Alle Zielwerte samt Modul-Kästchen in einem Durchgang setzen, jeden Parameter höchstens einmal und nur, wenn er sich ändert. Module
+   werden nicht vorübergehend eingeschaltet, das könnte Seiteneffekte in der ETS auslösen. JavaScript kann auch inaktive Parameter
+   beschreiben (im Prototyp geprüft).
+4. HW-Stand und „Übernommene Hardware“ setzen.
+5. Bei einer Exception alte Werte und Dropdown zurückschreiben und den Abbruch melden, ohne den Fehler weiterzuwerfen. Wirft das Skript
+   weiter, nimmt die ETS alles zurück, auch das Zurücksetzen des Dropdowns. Scheitert das Zurückschreiben, wirft es weiter. Dann bleibt das
+   Dropdown auf dem neuen Wert, und der Hinweis erscheint.
+   Das „Nein“ des Anwenders erkennt das Skript am Namen `AbortActivityCalculationException` in der Fehlermeldung und meldet nur
+   „Abgebrochen, es wurde nichts geändert.“ Bei allen anderen Fehlern nennt es den Grund.
+
+## Änderungen je Werkzeug
+
+### OGM-Common
+
+- `src/Common.share.xml`: Hardware-Seite, Knöpfe, Parameter und je eine Vorlage für Dropdown-Eintrag, Hinweis, Bild, Text und URL.
+- `src/Common.script.js`: Funktionen der Knöpfe und eine leere Datenstruktur, die der Producer füllt.
+- `src/OpenKNX/Common.cpp` (`processFunctionProperty`): neue Abfrage neben `158/2`. Antwort: Status, Formatversion, `DEVICE_NO`, `info`.
+- `scripts/pio/prepare.py`: findet den Eintrag über den Env-Namen (ohne `release_`/`develop_`) und schreibt `info` in einen erzeugten Header.
+- `scripts/setup/reusable/Build-Hardware.ps1` (neu): ruft `Build-Step.ps1` je Eintrag auf (nach `onlyFor`) und vergleicht `id` und `no` mit
+  `.pio/build/<env>/openknx-build.json`.
+
+### OpenKNXproducer
+
+Die Änderungen erscheinen als 4.6.x, OGM-Common fordert dann mindestens 4.6.0.
+
+Der Producer orchestriert und setzt nur Daten ein. Vorbild ist die Modulliste (`ModuleListTemplate` und `mScriptModuleIdPrefix` in
+`ExtendedEtsSupport.cs`), für Bilder `ProcessBaggage` in `ProcessInclude.cs`.
+
+| Nr | Punkt |
+|---|---|
+| P1 | JSON und Registry lesen, Dropdown-Einträge und HW-Werte in XML und JavaScript von Common einsetzen. Geprüft werden alle Einträge, eingesetzt nur die der aktuellen Build-Art |
+| P2 | Fehler, wenn ein Parameter der `hwConfig` nirgends im `Dynamic` eingebunden ist |
+| P3 | Fehler bei unbekanntem Parameter, ungültigem Wert, doppeltem Gerät + `info`, doppeltem Env, doppelter Nummer, `id` und `no` von verschiedenen Geräten und gleicher Prüfzahl zweier `info` |
+| P4 | Warnung 16, wenn ein Parameter nicht mit `op:hardwareDefault` markiert ist. Er ist trotzdem erlaubt. Modul-Kästchen gelten als markiert |
+| P5 | Warnung 15, wenn das Gerät nicht in der Registry steht. Fehlt dann `id`, `no` oder `name`, ist es ein Fehler |
+| P6 | Modul-Kästchen `BASE_ModuleEnabled_<Prefix>` in der `hwConfig` zulassen. In den Vorschlag kommen die von markierten `<Channel>` und die von Hand eingetragenen |
+| P7 | `%N%` im Export auflösen (heute `BLE_VisibleChannels=%N%`) |
+| P8 | Bei jedem Lauf `<OAM>.build.proposal.json` schreiben: vorhandenes JSON, neue markierte Parameter mit Default (Ja/Nein als `true`/`false`), entfallene nach `removed`. Von Hand ergänzte bleiben. Das gepflegte JSON überschreibt er nie. Der Vorschlag entsteht auch, wenn P3 abbricht |
+| P9 | Ohne JSON bleibt die knxprod unverändert, Seite und Vorlagen aus Common entfallen. Den Vorschlag schreibt er trotzdem, wenn `op:minOpenKNXproducerVersion` mindestens 4.6.0 fordert. Er enthält dann einen Mustereintrag mit allen Defaults. OAMs mit neuem Common brauchen die Zeile in `.gitignore` |
+| P10 | `op:hardwareDefault` in README und XSD aufnehmen, auch am `<Channel>` |
+| P11 | Ungenutzte Versuche entfernen: `HardwareSupportJson.cs`, `HardwareSupportYaml.cs`, `OutputShortC` |
+| P12 | Defaults aller HW-Parameter für „Alles“ in das JavaScript einsetzen |
+| P13 | Prüfzahl je Gerät berechnen, `choose` für den Hinweis erzeugen |
+| P14 | `nowarn` auswerten, Warnungen laufen über `CheckHelper.WriteWarn` |
+| P15 | Bilder in die Baggages packen (gleiche nur einmal), Bildtyp, Parameter und `choose` für Bild und Text erzeugen, dazu Parameter und `ParameterCalculation` für die `url` |
+| P16 | Fehler, wenn ein genanntes Bild fehlt oder der Text nicht in zwei Elemente passt. Warnung 18, wenn ein Bild breiter als 500 px ist, der Producer ändert es nicht |
+| P17 | Warnung 17 statt Fehler, wenn einer Applikation ein ganzes Modul aus dem JSON fehlt. Beispiel: `Logikmodul.xml` enthält BUZZ, `Logikmodul-IP.xml` nicht, beide nutzen dasselbe JSON. Werte zu BUZZ sind dort kein Fehler, sie werden übergangen und kommen im Vorschlag nicht nach `removed` |
+
+### Module
+
+- `op:hardwareDefault` an den Kanalzahlen von OFM-BinaryInput, OFM-ShutterControllerModule und OFM-StatusLED ergänzen, OFM-LedModule prüfen.
+- `op:hardwareDefault` am `<Channel>` von SWA, BI, BLE, SHC, PWR, SLED und LED. `knx-editor.xsd` muss das Attribut dort zulassen.
+- Defaults, die heute fest auf 0 stehen: Shelly setzt sie per `Shelly.assign.xml` auf 1. Entfällt die Datei, fehlten in „Alles“ Temperatur,
+  Frequenz usw. OFM-PowerSensor nutzt von den lokal vorhandenen OAMs nur Shelly, dort wird der Default von `HardwareHasFrequency` und `HardwareHasPowerFactor` direkt 1.
+  OFM-SwitchActuator nutzen auch andere OAMs, dort muss 0 bleiben. Damit nur Shelly 1 bekommt, brauchen `HardwareVariantCanMeasure` und
+  `HardwareVariantHasTemperature` je ein `op:config`, wie `%SWA_HasFrontControls%` es heute schon ist.
+
+### OAM-Shelly
+
+- `src/Shelly.build.json` für alle 28 Geräte. Werte aus `include/hardware.h`, `platformio.custom.ini` und den Bedingungen in `src/main.cpp`.
+- `src/Shelly.assign.xml` entfällt. Damit „Alles“ gleich bleibt, setzt `src/Shelly.conf.xml` die zwei neuen Werte von SWA auf 1 und
+  `%SHC_NumChannelsDefault%` auf 2, `%SWA_NumChannelsDefault%` = 1 entfällt. BI, SLED und PWR haben schon das Maximum als Default.
+- `include/hardware.h`: `DEVICE_HW_ID` wird `DEVICE_NO`. Alle Shellys kommen in die Device-Registry (Aufgabe des Entwicklers).
+- `scripts/Build-Release.ps1`: `Build-Hardware.ps1` statt der 28 Aufrufe, `Build-Libs.ps1` bleibt. `.gitignore`: `**/*.build.proposal.json`.
+
+### Agent
+
+Er liest Build-Skript, platformio-Dateien und `hardware.h`, erstellt das JSON, passt XML und Build-Skript an, lässt den Producer prüfen und
+fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Registry vorschlagen. Er weist auf Header ohne `DEVICE_NO` hin
+(in OGM-HardwareConfig `PiPico.h`, `Xiao.h`, `Gledopto.h`, `QuinLed.h`) und darauf, dass ein geändertes `info` für die ETS ein neues Gerät ist.
+
+## Vorgehen
+
+1. **Anforderungen festlegen:** dieses Dokument und das Schema `OGM-Common/scripts/setup/build.schema.json`.
+2. **ETS-Prototyp:** Seite, Skript und Daten für die drei Beispiele von Hand schreiben, ohne Producer und Firmware zu ändern. Klärt die Fragen
+   unten, bevor der große Aufwand beginnt. Getestet wird in der ETS von Hand.
+3. **Common und Producer:** Vorlagen und P1 bis P17, zuerst Lesen, Prüfen und Vorschlag, dann das Einsetzen, zuletzt Bilder und Texte.
+4. **Build und Firmware:** `Build-Hardware.ps1`, `prepare.py`, Abfrage der Geräte-ID.
+5. **OAM-Shelly** samt Modulen umstellen.
+6. **Agent** erstellen, sobald OAM-Shelly läuft und getestet ist, neben `OGM-Common/.claude/agents/openknx-channelselect.md`. Erste Probe ist
+   OAM-Meter: baut `REG1-LAN-SEN-Multi` für LAN und WLAN und prüft damit auch `info`.
+
+## Fragen an den ETS-Prototyp
+
+1. Kann das Skript Parameter eines abgeschalteten Moduls setzen, und stimmen die Werte noch, wenn man es später einschaltet?
+   **Ja (2026-12-28).** Nach dem Wechsel von 2PM Gen3 auf Plus 1 zeigt die von Hand eingeschaltete Leistungsmessung die Werte des Plus 1.
+2. Wenn das Skript KOs mit Gruppenadressen ausblendet und man die Rückfrage verneint: Kommt die Exception im Skript an, und lässt sich das
+   Dropdown dann zurücksetzen?
+   **Ja (2026-12-28).** Die ETS wirft `Knx.Ets.DynamicData.AbortActivityCalculationException`. Dropdown, Werte und Modul-Kästchen ließen sich
+   zurücksetzen, die Gruppenadresse blieb verbunden, und die Rückfrage kam nur einmal.
+   Auch einen Fehler im Skript selbst fängt es ab und meldet ihn mit Grund.
+   **Die ETS5 fragt nicht**, sie entfernt die Gruppenadresse ohne Rückfrage. Das ist so akzeptiert.
+3. Läuft `SWA_Relation` (OFM-SwitchActuator) noch, wenn das Skript `SWA_VisibleChannels` setzt?
+   **Ja (2026-12-28).** Nach dem Wechsel von 2PM Gen3 auf Plus 1 und zurück ist die Kopplung von Relais 2 mit Relais 1 wieder da.
+4. Skaliert die ETS ein Bild mit 500 x 500 px (ETS5 und ETS6)?
+   **Nein (2026-12-28).** In einer Tabelle mit 35 % Breite für das Bild war es nach etwa 180 px abgeschnitten. Es steht deshalb auf ganzer
+   Breite, dort ist es in ETS5 und ETS6 ganz sichtbar.
+5. Lässt sich die URL aus einem Parameter kopieren?
+   **Mit `Access="Read"` nicht (ETS6, 2026-12-28).** Aus einem änderbaren Feld geht es, auch bei langen URLs. Ein eigenes Feld je Gerät setzt sich
+   zuverlässig zurück, übersteht „Standardwerte“ und zeigt nach einem Update die neue URL, auch mit gleicher Nummer hinter `_R-`.
+   Diese Wege scheiden aus:
+   - `ParameterCalculation` mit Exception: schlägt auch beim Wechsel im Dropdown fehl und nimmt ihn zurück, eine Meldung erscheint nicht.
+   - Typ mit `Pattern`: umrandet das Feld nur rot und stellt die alte URL nicht wieder her.
+   - Nur ein `Assign`: setzt das Feld erst beim nächsten Wechsel im Dropdown zurück.
+   - Ein gemeinsames Feld für alle Geräte: zeigt nach einem Wechsel im Dropdown die vorherige URL, bis man es ändert.
+   Kopieren, Zurücksetzen und Wechsel im Dropdown klappen auch in der ETS5.
+6. Übersteht die Auswahl ein Update der Applikation?
+   **Ja (ETS6, 2026-12-28).** Dropdown und Werte sind erhalten geblieben.
+
+Nebenbei geklärt: `progress` gibt es nur bei Knöpfen mit `EventHandlerOnline`. Ohne Verbindung zum Gerät ist es undefiniert, das gemeinsame
+Skript muss das prüfen.
+
+## Prüfung am Ende
+
+- **Producer:** OAM-Shelly ohne JSON vor und nach der Änderung bauen, `Shelly.debug.xml` muss gleich sein. Jeden Fehler und jede Warnung mit
+  einem absichtlich falschen JSON auslösen. Zweiter Lauf mit übernommenem Vorschlag ändert nichts mehr.
+- **Build:** Beta und Release von OAM-Shelly liefern dieselben Dateinamen wie heute.
+- **ETS:** „Alles“ zeigt dasselbe wie heute. Je Gerät stimmen sichtbare Module und Kanäle mit der Tabelle in `OAM-Shelly/README.md` überein.
+  Update von einer alten Applikation, Hardwarewechsel mit verknüpften KOs, gelöschtes Gerät.
+- **Gerät:** „Vom Gerät lesen“ an einem Shelly, später bei OAM-Meter mit und ohne `WIFI`.
+
+## Für die Zukunft
+
+- Fehlt `url`, könnte der Producer den Wiki-Link aus der Device-Registry nehmen: `links.wiki`, sonst `https://device.openknx.de/<id>`. Das ist
+  noch mit dem Team abzustimmen.
+- HW-Werte wie die Relaiszahl beim Build gegen `hardware.h` prüfen.
+- ConfigTransfer und Hardwareauswahl abstimmen. Sichtbare HW-Werte wie `SHC_VisibleChannels` überträgt er vorerst weiter. Ein Import von
+  anderer Hardware kann sie überschreiben, ohne dass der Hinweis erscheint.
+
+## Verworfen
+
+- **`ParameterCalculation` statt Knopf:** Sie müsste alle beteiligten Parameter aufzählen, auch die nicht markierten aus dem JSON. Dazu führt die
+  ETS Berechnungen, die sich einen Parameter teilen, laut Kommentar in OFM-SwitchActuator nicht aus.
+- **Werte aus der Firmware lesen:** zu viele Daten für KNX.
+- **`<Assign>` je Gerät im XML:** nutzt IDs statt Namen, das JavaScript kann dasselbe mit Namen.
+- **Eigene Nummer je Firmware:** überflüssig, `info` genügt.
+- **„Alles“ im JSON:** verwirrt, weil die Defaults dann an zwei Stellen stünden.
+- **Generator im Branch `ec/feat-hw-profiler`** (OGM-HardwareConfig): Die Einstiegshürde ist für das Verfahren zu hoch. Seine Messungen zur ETS nutzen
+  wir weiter.
