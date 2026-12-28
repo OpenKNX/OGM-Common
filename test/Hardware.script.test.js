@@ -1,4 +1,6 @@
-// Test of src/Hardware.script.js: node test/Hardware.script.test.js
+// Test of src/Hardware.script.js:
+//   node test/Hardware.script.test.js                 with the test data below
+//   node test/Hardware.script.test.js <OAM>.debug.xml with script and data of an application, OpenKNXproducer creates this file with --Debug
 // The device is simulated, so this does not replace a test in ETS
 const fs = require('fs'), path = require('path'), vm = require('vm');
 
@@ -19,6 +21,11 @@ let sFails = 0;
 function check(iName, iOk) {
     if (!iOk) sFails++;
     console.log((iOk ? 'ok     ' : 'FEHLER ') + iName);
+}
+
+function finish() {
+    console.log(sFails ? sFails + ' Fehler' : 'alles ok');
+    process.exit(sFails ? 1 : 0);
 }
 
 function load(iSource) {
@@ -108,9 +115,14 @@ function testData(iScript, iProgress) {
             && lDevice.values[key(cResult)] === `${lDevices[lTo].name} übernommen, ${lChanges.length} Werte geändert.`);
     }
 
-    // abort at the first, a middle and the last write access
-    const lOld = lKeys[lKeys.length - 1], lNew = lKeys[1];
-    const lChanged = lNames.filter(lName => expected(lOld, lName) !== expected(lNew, lName));
+    // abort at the first, a middle and the last write access, we use the two devices with the most differences
+    const differences = (iFrom, iTo) => lNames.filter(lName => expected(iFrom, lName) !== expected(iTo, lName));
+    const [lOld, lNew] = lKeys.flatMap(lFrom => lKeys.map(lTo => [lFrom, lTo])).reduce((iBest, iPair) => differences(...iPair).length > differences(...iBest).length ? iPair : iBest);
+    const lChanged = differences(lOld, lNew);
+    if (!lChanged.length) {
+        console.log('alle Geräte haben dieselben Werte, Abbruch nicht getestet' + lSuffix);
+        return;
+    }
     for (const lName of [lChanged[0], lChanged[lChanged.length >> 1], cDevice])
         for (const [lMessage, lResult] of [[cAbort, 'Abgebrochen, es wurde nichts geändert.'], ['kaputt', 'Fehler, alte Werte und Auswahl wiederhergestellt. Grund: kaputt']]) {
             const lDevice = createDevice(iScript);
@@ -210,11 +222,40 @@ function testUrl(iScript) {
     check('BASE_hwKeepUrl wirft nie', !lThrown);
 }
 
+// Texts and attributes are decoded, this is sufficient for the output of OpenKNXproducer
+function decodeXml(iText) {
+    const lNames = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+    return iText.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));/gi, (iAll, iHex, iNumber, iName) =>
+        iName ? lNames[iName] : String.fromCodePoint(iHex ? parseInt(iHex, 16) : Number(iNumber)));
+}
+
+// Dropdown and hint have to belong to the data of the script
+function testPage(iXml, iScript) {
+    const lDevices = iScript.BASE_hwDevices;
+    const lType = /<ParameterType [^>]*Name="HwDevice">[\s\S]*?<\/ParameterType>/.exec(iXml)[0];
+    const lEntries = [...lType.matchAll(/<Enumeration Text="([^"]*)" Value="(\d+)"/g)];
+    check('Dropdown: Texte und Werte wie im Skript, "Alles" zuerst', lEntries.length === Object.keys(lDevices).length && lEntries[0][2] === '0'
+        && lEntries.every(([, lText, lKey]) => lDevices[lKey] && decodeXml(lText) === lDevices[lKey].name));
+    const lStates = [...iXml.matchAll(/<when test="(\d+)">\s*(?:<!--.*?-->\s*)?<choose ParamRefId="[^"]*_P-0099702_R-009970201">\s*<when test="!=(\d+)">/g)];
+    check('Hinweis: je Eintrag einer mit dem HW-Stand des Skripts', lStates.length === lEntries.length
+        && lStates.every(([, lKey, lState], lIndex) => lKey === lEntries[lIndex][2] && Number(lState) === lDevices[lKey].state));
+    check('keine Reste der Vorlagen', !/="[^"]*%Hw|op:hardware\w+="/.test(iXml));
+}
+
+if (process.argv[2]) {
+    const lXml = fs.readFileSync(process.argv[2], 'utf8');
+    const lAll = decodeXml(/<Script>([\s\S]*?)<\/Script>/.exec(lXml)[1]);
+    testPage(lXml, load(lAll));
+    testData(load(lAll));
+    testData(load(lAll), { setText() { }, setProgress() { } });
+    testUrl(load(lAll));
+    finish();
+}
+
 const lSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'Hardware.script.js'), 'utf8');
 check('nur ES3: kein let, const, => und JSON', !/\b(let|const|JSON)\b|=>/.test(lSource.replace(/\/\/.*/g, '')));
 testData(load(cTestData + lSource));
 testData(load(cTestData + lSource), { setText() { }, setProgress() { } });
 testDetails(load(cTestData + lSource));
 testUrl(load(cTestData + lSource));
-console.log(sFails ? sFails + ' Fehler' : 'alles ok');
-process.exit(sFails ? 1 : 0);
+finish();
