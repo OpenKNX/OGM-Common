@@ -9,6 +9,9 @@
     #ifdef ARDUINO_ARCH_ESP32
         #include "esp_task_wdt.h"
     #endif
+    #ifdef ARDUINO_ARCH_ESP8266
+        #include <user_interface.h>
+    #endif
     #ifdef ARDUINO_ARCH_SAMD
         #include <sam.h>
     #endif
@@ -31,9 +34,65 @@ static uint8_t __uninitialized_ram(__openKnxWatchdogFasts);
 static RTC_NOINIT_ATTR uint8_t __openKnxWatchdogResets;
 static RTC_NOINIT_ATTR uint8_t __openKnxWatchdogFasts;
 #else
-// Not supported
+// Not supported (ESP8266: copy of the values in the RTC memory)
 static uint8_t __openKnxWatchdogResets = 0;
 static uint8_t __openKnxWatchdogFasts = 0;
+#endif
+
+#if defined(ARDUINO_ARCH_ESP8266) && defined(OPENKNX_WATCHDOG)
+/*
+ * The watchdogs of the SDK only strike if the code does not return to the SDK (delay, yield) at all, and they cannot be
+ * turned off permanently. A timer of the SDK therefore additionally checks that the OpenKNX loop is running.
+ */
+    #ifndef OPENKNX_WATCHDOG_RTC_OFFSET
+        // in 4 byte blocks of the RTC user memory (128 blocks), the first 32 are used by the Arduino core for updates
+        #define OPENKNX_WATCHDOG_RTC_OFFSET 32
+    #endif
+    #define OPENKNX_WATCHDOG_RTC_MAGIC 0x4F4B5744
+
+struct WatchdogRtc
+{
+    uint8_t resets;
+    uint8_t fasts;
+    uint8_t loopReset; // restarted by the timer, for the SDK this is a normal restart
+    uint8_t reserved;
+    uint32_t check; // the memory is random after power on
+};
+static_assert(sizeof(WatchdogRtc) == 8, "RTC memory is accessed in 4 byte blocks");
+
+static os_timer_t __openKnxWatchdogTimer;
+static uint32_t __openKnxWatchdogLastLoop = 0;
+
+static uint32_t watchdogRtcCheck(const WatchdogRtc &rtc)
+{
+    return (rtc.resets | rtc.fasts << 8 | rtc.loopReset << 16) ^ OPENKNX_WATCHDOG_RTC_MAGIC;
+}
+
+static void watchdogRtcSave(bool loopReset)
+{
+    WatchdogRtc rtc = {__openKnxWatchdogResets, __openKnxWatchdogFasts, loopReset, 0, 0};
+    rtc.check = watchdogRtcCheck(rtc);
+    ESP.rtcUserMemoryWrite(OPENKNX_WATCHDOG_RTC_OFFSET, (uint32_t *)&rtc, sizeof(rtc));
+}
+
+// returns whether the timer restarted the device
+static bool watchdogRtcLoad()
+{
+    WatchdogRtc rtc;
+    if (!ESP.rtcUserMemoryRead(OPENKNX_WATCHDOG_RTC_OFFSET, (uint32_t *)&rtc, sizeof(rtc))) return false;
+    if (rtc.check != watchdogRtcCheck(rtc)) return false;
+    __openKnxWatchdogResets = rtc.resets;
+    __openKnxWatchdogFasts = rtc.fasts;
+    return rtc.loopReset;
+}
+
+static void watchdogTimer(void *)
+{
+    if (millis() - __openKnxWatchdogLastLoop < OPENKNX_WATCHDOG_MAX_PERIOD * 1000) return;
+    os_timer_disarm(&__openKnxWatchdogTimer);
+    watchdogRtcSave(true);
+    system_restart();
+}
 #endif
 
 namespace OpenKNX
@@ -87,6 +146,9 @@ namespace OpenKNX
         {
             logTraceP("Reset fast restarts counter (%i)", __openKnxWatchdogFasts);
             __openKnxWatchdogFasts = 0;
+    #ifdef ARDUINO_ARCH_ESP8266
+            watchdogRtcSave(false);
+    #endif
         }
     #endif
 
@@ -95,6 +157,8 @@ namespace OpenKNX
         watchdog_update();
     #elif defined(ARDUINO_ARCH_ESP32)
         esp_task_wdt_reset();
+    #elif defined(ARDUINO_ARCH_ESP8266)
+        __openKnxWatchdogLastLoop = millis();
     #elif defined(ARDUINO_ARCH_SAMD)
         // ::Watchdog.reset();
         while (WDT->STATUS.bit.SYNCBUSY)
@@ -225,6 +289,11 @@ namespace OpenKNX
         esp_task_wdt_init(OPENKNX_WATCHDOG_MAX_PERIOD, true);
         #endif
         esp_task_wdt_add(NULL);
+    #elif defined(ARDUINO_ARCH_ESP8266)
+        __openKnxWatchdogLastLoop = millis();
+        os_timer_disarm(&__openKnxWatchdogTimer);
+        os_timer_setfn(&__openKnxWatchdogTimer, watchdogTimer, nullptr);
+        os_timer_arm(&__openKnxWatchdogTimer, 1000, true);
     #endif
 #endif
     }
@@ -241,6 +310,8 @@ namespace OpenKNX
             ;
     #elif defined(ARDUINO_ARCH_ESP32)
         esp_task_wdt_delete(NULL);
+    #elif defined(ARDUINO_ARCH_ESP8266)
+        os_timer_disarm(&__openKnxWatchdogTimer);
     #endif
 #endif
     }
@@ -272,6 +343,15 @@ namespace OpenKNX
         }
     #endif
 
+    #ifdef ARDUINO_ARCH_ESP8266
+        const uint32_t reason = ESP.getResetInfoPtr()->reason;
+        const bool loopReset = watchdogRtcLoad();
+        if (reason == REASON_WDT_RST || reason == REASON_EXCEPTION_RST || reason == REASON_SOFT_WDT_RST || (reason == REASON_SOFT_RESTART && loopReset))
+        {
+            _lastReset = true;
+        }
+    #endif
+
         if (_lastReset)
         {
             if (__openKnxWatchdogResets < 255) __openKnxWatchdogResets++;
@@ -284,6 +364,10 @@ namespace OpenKNX
             __openKnxWatchdogResets = 0;
             __openKnxWatchdogFasts = 0;
         }
+
+    #ifdef ARDUINO_ARCH_ESP8266
+        watchdogRtcSave(false);
+    #endif
 
 #endif
     }
