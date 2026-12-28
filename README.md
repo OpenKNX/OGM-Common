@@ -31,7 +31,34 @@ ParamBASE_HeartbeatDelayTimeMS
 | RP2040 | the **reference platform** with full support (including dual core support)                                                                                                 |
 | RP2350 | based on RP2040                                                                                                                                                            |
 | ESP32  | alternative platform, especially for network devices                                                                                                                       |
+| ESP8266 | ***experimental***, KNX IP only, see [ESP8266](#esp8266)                                                                                                                  |
 | SAMD21 | ***deprecated*** and not actively maintained anymore. Implementation is still included, but there is no guarantee this architecture is still supported in current release. |
+
+### ESP8266
+
+Experimental and only for KNX IP devices with at least 2 MB flash (e.g. Shelly Gen1). It needs a knx stack whose ESP8266 platform builds (`v1dev`).
+
+```ini
+[platformio]
+extra_configs =
+  lib/OGM-Common/platformio.base.ini
+  lib/OGM-Common/platformio.esp8266.ini
+
+[env:release_MyDevice]
+extends = ESP8266_releases
+build_flags =
+  ${ESP8266_releases.build_flags}
+  ${KNX_IP.build_flags}
+```
+
+- **Flash:** Only the first MB is mapped into the address space. The firmware (up to `0xEC000`), the knx data (32 KB) and the module data (4 KB) are in it. Both data areas are read directly, there is no copy in the RAM.
+- **Constants:** The Arduino core places all constants in the RAM. `scripts/pio/esp8266_rodata_to_flash.py` moves those of the application and its libraries to the flash (about 17 KB). Every access which is not an aligned 32 bit read is done by the exception handler of the core (`NON32XFER_HANDLER`) and takes a few microseconds. Constants used in interrupts have to stay in the RAM.
+- **Interrupts:** Callbacks of `openknx.gpio.attachInterrupt()` do not run in the interrupt but with the next `loop()` or `yield()`, because the flash is not readable while it is written. Short pulses can be merged.
+- **Timer:** `openknx.timerInterrupt` uses a software timer of the SDK. It only runs when `loop()` returns or yields (`delay()`, `yield()`), a blocking loop also stops the LEDs.
+- **Stack:** `loop()` has 6 KB (`CONT_STACKSIZE`) in its own RAM. The 4 KB of the Arduino core are too small, an access by the ETS needs up to 4144 bytes. The console command `mem` shows the smallest free stack and the largest free heap block.
+- **Compiler:** Keep `-fno-optimize-sibling-calls` in the build flags. Without it GCC 10.3 can create wrong tail calls, which end in a reset by the hardware watchdog.
+- **Log:** `OPENKNX_LOGGER_DEVICE` can be set by the application, otherwise it is `SERIAL_DEBUG`.
+- **Not available:** TP devices, serial LEDs, LittleFS, dual core and `OPENKNX_WATCHDOG` (the watchdogs of the SDK are always active).
 
 ## Configuration
 

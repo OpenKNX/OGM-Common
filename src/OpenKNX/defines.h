@@ -106,6 +106,6 @@
     #endif
 #endif
 
-#ifdef ARDUINO_ARCH_ESP32
+#if defined(ARDUINO_ARCH_ESP32) || defined(ARDUINO_ARCH_ESP8266)
 typedef char pin_size_t;
 #endif

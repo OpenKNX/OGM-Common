@@ -20,8 +20,12 @@ namespace OpenKNX
                 struct timeval tv;
                 tv.tv_sec = epoch + seconds;
                 tv.tv_usec = milliseconds * 1000;
+    #ifdef ARDUINO_ARCH_ESP8266
+                settimeofday(&tv, nullptr); // the core rejects any other time zone argument
+    #else
                 timezone tz{0};
                 settimeofday(&tv, &tz);
+    #endif
             }
             time_t getTime()
             {

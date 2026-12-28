@@ -8,6 +8,13 @@ typedef uint16_t openknx_gpio_number_t;
     #define PinStatus uint8_t
     #define digitalWriteFast(x, y) digitalWrite(x, y)
 #endif
+#ifdef ARDUINO_ARCH_ESP8266
+    #define PinStatus uint8_t
+    #define digitalWriteFast(x, y) digitalWrite(x, y)
+    #ifndef INPUT_PULLDOWN
+        #define INPUT_PULLDOWN INPUT // only GPIO16 has a pull-down (INPUT_PULLDOWN_16)
+    #endif
+#endif
 
 #include "Base.h"
 #include "Manager.h"

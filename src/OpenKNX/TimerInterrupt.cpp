@@ -1,7 +1,15 @@
 #include "OpenKNX/TimerInterrupt.h"
 #include "OpenKNX/Facade.h"
 
-#ifndef ARDUINO_ARCH_RP2040
+#ifdef ARDUINO_ARCH_ESP8266
+extern "C" {
+    #include <osapi.h>
+    #include <user_interface.h>
+}
+static os_timer_t openknxTimer;
+#endif
+
+#if !defined(ARDUINO_ARCH_RP2040) && !defined(ARDUINO_ARCH_ESP8266)
     /*
      * Select a Interrupt for global TimerInterrupt
      * OPENKNX_TIMER_INTERRUPT
@@ -114,6 +122,10 @@ namespace OpenKNX
         ITimer.attachInterruptInterval_MS(OPENKNX_INTERRUPT_TIMER_MS, []() -> void {
             openknx.timerInterrupt.interrupt();
         });
+#elif defined(ARDUINO_ARCH_ESP8266)
+        // software timer of the SDK, it runs when loop() returns or yields
+        os_timer_setfn(&openknxTimer, [](void*) { openknx.timerInterrupt.interrupt(); }, nullptr);
+        os_timer_arm(&openknxTimer, OPENKNX_INTERRUPT_TIMER_MS, true);
 #elif SELECTED_TIMER == FREERTOS
     #ifdef ARDUINO_ARCH_ESP32
         xTaskCreatePinnedToCore([](void* parms) {

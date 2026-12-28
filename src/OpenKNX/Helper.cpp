@@ -1,7 +1,7 @@
 #include "Helper.h"
 #include "OpenKNX/Facade.h"
 
-#ifndef ARDUINO_ARCH_ESP32
+#if !defined(ARDUINO_ARCH_ESP32) && !defined(ARDUINO_ARCH_ESP8266)
 
     /*
      * Free Memory
@@ -13,11 +13,11 @@ extern "C" char *sbrk(int incr);
 extern char *__brkval;
     #endif // __arm__
 
-#endif // !ARDUINO_ARCH_ESP32
+#endif // !ARDUINO_ARCH_ESP32 && !ARDUINO_ARCH_ESP8266
 
 int freeMemory()
 {
-#if defined(ARDUINO_ARCH_ESP32)
+#if defined(ARDUINO_ARCH_ESP32) || defined(ARDUINO_ARCH_ESP8266)
     return ESP.getFreeHeap();
 #elif defined(ARDUINO_ARCH_RP2040)
     return rp2040.getFreeHeap();

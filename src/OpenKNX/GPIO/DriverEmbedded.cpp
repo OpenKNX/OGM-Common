@@ -1,5 +1,8 @@
 #include "DriverEmbedded.h"
 #include "Arduino.h"
+#ifdef ARDUINO_ARCH_ESP8266
+    #include <Schedule.h>
+#endif
 
 namespace OpenKNX
 {
@@ -9,6 +12,9 @@ namespace OpenKNX
         {
             std::function<void(openknx_gpio_number_t, bool)> callback;
             uint8_t pin;
+#ifdef ARDUINO_ARCH_ESP8266
+            volatile bool pending = false;
+#endif
         };
 
         // Interrupt handler function
@@ -23,6 +29,15 @@ namespace OpenKNX
                 data->callback(data->pin, digitalRead(data->pin));
             }
         }
+
+#ifdef ARDUINO_ARCH_ESP8266
+        // Interrupts also occur while the flash is written and not readable. The callbacks are in the flash, therefore
+        // the interrupt only sets a flag. The callback runs with the next loop() or yield().
+        static void IRAM_ATTR interruptPending(void* param)
+        {
+            static_cast<InterruptData*>(param)->pending = true;
+        }
+#endif
 
         DriverEmbedded::DriverEmbedded()
         {
@@ -71,6 +86,16 @@ namespace OpenKNX
                 data,                       // Parameter passed to the handler
                 mode                        // Interrupt mode
             );
+#elif defined(ARDUINO_ARCH_ESP8266)
+            schedule_recurrent_function_us([data]() {
+                if (data->pending)
+                {
+                    data->pending = false;
+                    interruptHandler(data);
+                }
+                return true;
+            }, 0);
+            ::attachInterruptArg(digitalPinToInterrupt(pin), interruptPending, data, mode);
 #else
     #pragma warning "GPIOattachInterrupt not implemented for this platform"
 #endif
