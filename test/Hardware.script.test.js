@@ -229,6 +229,25 @@ function decodeXml(iText) {
         iName ? lNames[iName] : String.fromCodePoint(iHex ? parseInt(iHex, 16) : Number(iNumber)));
 }
 
+// Each url field of a device has to get back its url, if the user changes it
+function testPageUrls(iXml, iScript) {
+    const attribute = (iElement, iName) => decodeXml(new RegExp(` ${iName}="([^"]*)"`).exec(iElement)[1]);
+    const lFields = [...iXml.matchAll(/<Parameter Id="[^"]*_P-0098(\d{3})"[^>]*>/g)];
+    const lUsed = [...iXml.matchAll(/<ParameterRefRef RefId="[^"]*_P-0098(\d{3})_R-0098\1\d\d" \/>/g)];
+    const lCalculations = [...iXml.matchAll(/<ParameterCalculation Id="[^"]*_PC-0098(\d{3})"[\s\S]*?<\/ParameterCalculation>/g)];
+    const numbers = iMatches => iMatches.map(iMatch => iMatch[1]).join();
+    check(`URL: ${lFields.length} Felder, jedes hat eine Berechnung und wird einmal angezeigt`,
+        numbers(lCalculations) === numbers(lFields) && numbers(lUsed) === numbers(lFields));
+    lFields.forEach(([lField], lIndex) => {
+        const [lCalculation, lNumber] = lCalculations[lIndex] || [''];
+        const lUrl = attribute(lField, 'Value'), lOutput = { Output: 'geändert' };
+        const lSides = [...lCalculation.matchAll(/<ParameterRefRef RefId="[^"]*_P-0098(\d{3})_R-\d+" AliasName="(\w+)"/g)].map(iMatch => iMatch[1] + iMatch[2]);
+        // ETS passes the parameters as object, a wrong text is not valid JSON
+        iScript[attribute(lCalculation, 'LRTransformationFunc')]({ Url: 'geändert' }, lOutput, JSON.parse(attribute(lCalculation, 'LRTransformationParameters')));
+        check(`URL ${lUrl} kommt zurück`, lOutput.Output === lUrl && lSides.join() === `${lNumber}Url,${lNumber}Output`);
+    });
+}
+
 // Dropdown and hint have to belong to the data of the script
 function testPage(iXml, iScript) {
     const lDevices = iScript.BASE_hwDevices;
@@ -239,7 +258,9 @@ function testPage(iXml, iScript) {
     const lStates = [...iXml.matchAll(/<when test="(\d+)">\s*(?:<!--.*?-->\s*)?<choose ParamRefId="[^"]*_P-0099702_R-009970201">\s*<when test="!=(\d+)">/g)];
     check('Hinweis: je Eintrag einer mit dem HW-Stand des Skripts', lStates.length === lEntries.length
         && lStates.every(([, lKey, lState], lIndex) => lKey === lEntries[lIndex][2] && Number(lState) === lDevices[lKey].state));
-    check('keine Reste der Vorlagen', !/="[^"]*%Hw|op:hardware\w+="/.test(iXml));
+    testPageUrls(iXml, iScript);
+    // texts of a device may contain anything, but they never consist just of a placeholder
+    check('keine Reste der Vorlagen', !/="%Hw\w+%"| (?!Text|Value|LRTransformationParameters)\w+="[^"]*%Hw|op:hardware\w+="/.test(iXml));
 }
 
 if (process.argv[2]) {
