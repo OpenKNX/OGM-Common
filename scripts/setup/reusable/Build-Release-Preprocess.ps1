@@ -77,7 +77,7 @@ if($settings.compileWith -eq "openknxproducer")
   }
 
   if (-not ([string]::IsNullOrEmpty($OpenKNXproducer))) {
-    $expr = "$OpenKNXproducer create --Debug --Output=""release/$($settings.targetName).knxprod"" --HeaderFileName=""include/knxprod.h"" ""src/$($settings.releaseName).xml"""
+    $expr = "$OpenKNXproducer create --Debug -C no --Output=""release/$($settings.targetName).knxprod"" --HeaderFileName=""include/knxprod.h"" ""src/$($settings.releaseName).xml"""
     $expr += '; $success=$?'
     Invoke-Expression $expr
     if (!$success) {
