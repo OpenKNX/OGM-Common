@@ -244,7 +244,12 @@ function testPage(iXml, iScript) {
 
 if (process.argv[2]) {
     const lXml = fs.readFileSync(process.argv[2], 'utf8');
-    const lAll = decodeXml(/<Script>([\s\S]*?)<\/Script>/.exec(lXml)[1]);
+    const lScript = /<Script>([\s\S]*?)<\/Script>/.exec(lXml);
+    const lAll = lScript ? decodeXml(lScript[1]) : '';
+    if (!lAll.includes('var BASE_hwDevices')) {
+        console.log(`FEHLER ${process.argv[2]} enthält keine Hardware-Daten`);
+        process.exit(1);
+    }
     testPage(lXml, load(lAll));
     testData(load(lAll));
     testData(load(lAll), { setText() { }, setProgress() { } });
