@@ -20,6 +20,7 @@
 * Fix: Restore script reported "Cloned" also when an existing repository was only switched to another branch or when the clone failed
 * Feature: Release builds write `release/data/openknx-release.json` (app id, type, version, firmwares with device id; see `doc/Build-and-release-environment.md`), `Build-ReleaseJson.ps1 Check` runs the checks without a build
 * Feature: Firmware name `[auto]` for `Build-Step.ps1`: `name` in `openknx-release.json` is `DEVICE_NAME`, the directory is `DEVICE_NAME` written as file name, the file is named `firmware-<DEVICE_ID>`; `[auto]_<info>` adds `<info>` to all of them for several builds for the same device (see `doc/Build-and-release-environment.md`). Fixed names still work, the release build warns if they differ from the `[auto]` names (suppressed by `-FixedName`), `Build-ReleaseJson.ps1 Check` reports them without a build
+* Fix: Reading the flash data wrote behind the list of the loaded modules (heap corruption) if a module id was not smaller than the number of modules
 
 ## 1.9.1: 2026-08-14
 
