@@ -160,6 +160,15 @@ function testDetails(iScript) {
             && lDevice.values[key(cResult)] === `Fehler, alte Werte und Auswahl wiederhergestellt. Grund: Parameter ${lReason} fehlt`);
     }
 
+    // text for a number
+    lDevice = createDevice(iScript);
+    lDevice.values[key(cSelect)] = 9495;
+    iScript.BASE_hwDevices[9495].values.BI_VisibleChannels = 'vier';
+    iScript.BASE_hwApply(lDevice);
+    check('Text für eine Zahl: Fehler nennt den Parameter, nichts geändert', lDevice.values[key(cSelect)] === 0 && lDevice.values['SWA_VisibleChannels:1'] === 4
+        && lDevice.values['BI_VisibleChannels:1'] === 4 && lDevice.values[key(cState)] === 0
+        && lDevice.values[key(cResult)] === "Fehler, alte Werte und Auswahl wiederhergestellt. Grund: Parameter BI_VisibleChannels: vier ist keine Zahl");
+
     // errors which are passed on to ETS
     const throws = iAction => { try { iAction(); return ''; } catch (e) { return e.message; } };
     lDevice = createDevice(iScript);
