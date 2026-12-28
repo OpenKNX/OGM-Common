@@ -1,0 +1,211 @@
+// Test of src/Hardware.script.js: node test/Hardware.script.test.js
+// The device is simulated, so this does not replace a test in ETS
+const fs = require('fs'), path = require('path'), vm = require('vm');
+
+// same data as inserted by the OpenKNXproducer. Colors are numbers in ETS, :n is the n-th ParameterRef of a parameter
+const cTestData = `
+var BASE_hwDefaults = {"BASE_ModuleEnabled_SWA":1,"BASE_ModuleEnabled_PWR":1,"SWA_VisibleChannels":4,"BI_VisibleChannels":4,"MOD_Text":"Standard","MOD_Color":-65536,"MOD_Float":1.5,"MOD_TwoRefs:2":3,"MOD_ManyRefs:12":5,"BLE_VisibleChannels":10};
+var BASE_hwDevices = {
+"0":{"no":0,"info":"","name":"Alles","state":0,"values":{}},
+"9472":{"no":9472,"info":"","name":"Shelly Plus 1","state":1499286368,"values":{"BASE_ModuleEnabled_PWR":0,"SWA_VisibleChannels":1,"BI_VisibleChannels":1,"MOD_Text":"Relais \\"1\\" & <ä>","MOD_Color":-16711936,"MOD_Float":0.25,"MOD_TwoRefs:2":7,"MOD_ManyRefs:12":6}},
+"9488":{"no":9488,"info":"","name":"Shelly 2PM Gen3","state":1029441735,"values":{"SWA_VisibleChannels":2,"BI_VisibleChannels":2,"MOD_Text":"","MOD_Float":-3,"MOD_TwoRefs:2":8}},
+"9495":{"no":9495,"info":"","name":"Shelly i4 Gen3","state":328827569,"values":{"BASE_ModuleEnabled_SWA":0,"BASE_ModuleEnabled_PWR":0,"SWA_VisibleChannels":1,"MOD_Color":-1}}
+};
+`;
+const cAbort = 'Eine Ausnahme vom Typ "Knx.Ets.DynamicData.AbortActivityCalculationException" wurde ausgelöst.';
+const cSelect = 'BASE_HwDevice', cState = 'BASE_HwAppliedState', cDevice = 'BASE_HwAppliedDevice', cResult = 'BASE_HwResult';
+
+let sFails = 0;
+function check(iName, iOk) {
+    if (!iOk) sFails++;
+    console.log((iOk ? 'ok     ' : 'FEHLER ') + iName);
+}
+
+function load(iSource) {
+    const lContext = {};
+    vm.createContext(lContext);
+    vm.runInContext(iSource, lContext);
+    return lContext;
+}
+
+// Device with the defaults of all parameters. iFirstRef is the ParameterRef which getParameterByName returns
+function createDevice(iScript, iFirstRef = 1) {
+    const lValues = {}, lLog = [], lNames = [];
+    let lFailure = null;
+    const add = (iName, iValue) => {
+        const [lName, lRef] = iName.split(':');
+        if (!lNames.includes(lName)) lNames.push(lName);
+        lValues[lName + ':' + (lRef || 1)] = iValue;
+        // the other ParameterRefs exist, too, but nobody may write them
+        if (lRef) for (const lOther of [1, 3]) lValues[lName + ':' + lOther] = 99;
+    };
+    for (const lName in iScript.BASE_hwDefaults) add(lName, iScript.BASE_hwDefaults[lName]);
+    for (const lName of [cSelect, cState, cDevice]) add(lName, 0);
+    add(cResult, '-');
+    const parameter = (iIndex, iRef) => {
+        const lKey = lNames[iIndex] + ':' + iRef;
+        if (!(lKey in lValues)) return null;
+        return {
+            parameterRefId: `M-00FA_A-0001_P-${iIndex}_R-${iIndex}${String(iRef).padStart(2, '0')}`,
+            get value() { return lValues[lKey]; },
+            set value(iValue) {
+                if (lFailure && lFailure.key === lKey) {
+                    const lMessage = lFailure.message;
+                    if (!lFailure.always) lFailure = null;
+                    throw new Error(lMessage);
+                }
+                if (typeof iValue !== typeof lValues[lKey]) throw new Error(`${lKey}: falscher Typ ${typeof iValue}`);
+                lLog.push(lKey);
+                lValues[lKey] = iValue;
+            }
+        };
+    };
+    return {
+        values: lValues,
+        log: lLog,
+        fail(iName, iMessage, iAlways) { lFailure = { key: key(iName), message: iMessage, always: iAlways }; },
+        getParameterByName(iName) {
+            const lIndex = lNames.indexOf(iName);
+            return lIndex < 0 ? null : parameter(lIndex, lValues[iName + ':' + iFirstRef] === undefined ? 1 : iFirstRef);
+        },
+        getParameterById(iId) {
+            const [, lIndex, lRef] = /_P-(\d+)_R-\1(\d\d)$/.exec(iId);
+            return parameter(Number(lIndex), Number(lRef));
+        }
+    };
+}
+
+function key(iName) { return iName.includes(':') ? iName : iName + ':1'; }
+
+// All tests which work with any data
+function testData(iScript, iProgress) {
+    const lNames = Object.keys(iScript.BASE_hwDefaults), lDevices = iScript.BASE_hwDevices, lKeys = Object.keys(lDevices).map(Number);
+    const lSuffix = iProgress ? ' (mit progress)' : '';
+    const run = (iDevice, iKey) => {
+        iDevice.values[key(cSelect)] = iKey;
+        iDevice.log.length = 0;
+        iScript.BASE_hwApply(iDevice, undefined, iProgress);
+    };
+    const expected = (iKey, iName) => iName in lDevices[iKey].values ? lDevices[iKey].values[iName] : iScript.BASE_hwDefaults[iName];
+    // everything but the result
+    const snapshot = iDevice => JSON.stringify({ ...iDevice.values, [key(cResult)]: 0 });
+
+    for (const lFrom of lKeys) for (const lTo of lKeys) {
+        const lDevice = createDevice(iScript);
+        const lUntouched = Object.keys(lDevice.values).filter(lKey => lDevice.values[lKey] === 99);
+        run(lDevice, lFrom);
+        run(lDevice, lTo);
+        const lChanges = lNames.filter(lName => expected(lFrom, lName) !== expected(lTo, lName));
+        check(`${lDevices[lFrom].name} -> ${lDevices[lTo].name}${lSuffix}`,
+            lNames.every(lName => lDevice.values[key(lName)] === expected(lTo, lName))
+            && lUntouched.every(lKey => lDevice.values[lKey] === 99)
+            && lChanges.every(lName => lDevice.log.includes(key(lName)))
+            && new Set(lDevice.log).size === lDevice.log.length
+            && lNames.filter(lName => lDevice.log.includes(key(lName))).length === lChanges.length
+            && lDevice.values[key(cSelect)] === lTo
+            && lDevice.values[key(cState)] === lDevices[lTo].state
+            && lDevice.values[key(cDevice)] === lTo
+            && lDevice.values[key(cResult)] === `${lDevices[lTo].name} übernommen, ${lChanges.length} Werte geändert.`);
+    }
+
+    // abort at the first, a middle and the last write access
+    const lOld = lKeys[lKeys.length - 1], lNew = lKeys[1];
+    const lChanged = lNames.filter(lName => expected(lOld, lName) !== expected(lNew, lName));
+    for (const lName of [lChanged[0], lChanged[lChanged.length >> 1], cDevice])
+        for (const [lMessage, lResult] of [[cAbort, 'Abgebrochen, es wurde nichts geändert.'], ['kaputt', 'Fehler, alte Werte und Auswahl wiederhergestellt. Grund: kaputt']]) {
+            const lDevice = createDevice(iScript);
+            run(lDevice, lOld);
+            const lBefore = snapshot(lDevice);
+            lDevice.fail(lName, lMessage);
+            run(lDevice, lNew);
+            check(`Abbruch bei ${lName}: ${lResult}${lSuffix}`, snapshot(lDevice) === lBefore && lDevice.values[key(cResult)] === lResult);
+        }
+}
+
+// Tests which need the test data of this file
+function testDetails(iScript) {
+    // each value of its own, so the special types are not hidden by an earlier abort
+    for (const lName of ['MOD_Text', 'MOD_Color', 'MOD_Float', 'MOD_TwoRefs:2', 'MOD_ManyRefs:12']) {
+        for (const lFirstRef of [1, 2]) {
+            const lDevice = createDevice(iScript, lFirstRef);
+            const apply = iKey => { lDevice.values[key(cSelect)] = iKey; iScript.BASE_hwApply(lDevice); };
+            apply(9472);
+            const lSet = lDevice.values[key(lName)] === iScript.BASE_hwDevices[9472].values[lName];
+            lDevice.fail(cDevice, 'kaputt');
+            apply(0);
+            check(`${lName}: gesetzt und nach Abbruch wiederhergestellt, ParameterRef ${lFirstRef} aktiv`,
+                lSet && lDevice.values[key(lName)] === iScript.BASE_hwDevices[9472].values[lName]);
+        }
+    }
+
+    // ETS decides whether a value is a number or a text
+    let lDevice = createDevice(iScript);
+    lDevice.values['SWA_VisibleChannels:1'] = '4';
+    lDevice.values['MOD_Text:1'] = 5;
+    lDevice.values['BLE_VisibleChannels:1'] = '10';
+    lDevice.values[key(cSelect)] = 9488;
+    iScript.BASE_hwDevices[9488].values.MOD_Text = '12';
+    iScript.BASE_hwApply(lDevice);
+    check('alter Wert Text: schreibt Text', lDevice.values['SWA_VisibleChannels:1'] === '2');
+    check('alter Wert Zahl: schreibt Zahl', lDevice.values['MOD_Text:1'] === 12);
+    check('gleicher Wert als Text: wird nicht geschrieben', !lDevice.log.includes('BLE_VisibleChannels:1'));
+
+    // missing parameters
+    for (const [lMissing, lReason] of [['BI_VisibleChannels:1', 'BI_VisibleChannels'], ['MOD_TwoRefs:2', 'MOD_TwoRefs:2']]) {
+        lDevice = createDevice(iScript);
+        lDevice.values[key(cSelect)] = 9472;
+        delete lDevice.values[lMissing];
+        iScript.BASE_hwApply(lDevice);
+        check(`${lReason} fehlt: wird gemeldet`, lDevice.values[key(cSelect)] === 0 && lDevice.values['SWA_VisibleChannels:1'] === 4
+            && lDevice.values[key(cResult)] === `Fehler, alte Werte und Auswahl wiederhergestellt. Grund: Parameter ${lReason} fehlt`);
+    }
+
+    // errors which are passed on to ETS
+    const throws = iAction => { try { iAction(); return ''; } catch (e) { return e.message; } };
+    lDevice = createDevice(iScript);
+    lDevice.values[key(cSelect)] = 4711;
+    check('unbekanntes Gerät: Fehler geht an die ETS', /4711/.test(throws(() => iScript.BASE_hwApply(lDevice))) && lDevice.log.length === 0);
+    lDevice.values[key(cSelect)] = 9472;
+    lDevice.fail('BI_VisibleChannels', 'gesperrt', true);
+    check('Zurückschreiben scheitert: Fehler geht an die ETS', throws(() => iScript.BASE_hwApply(lDevice)) === 'gesperrt');
+
+    // long messages have to fit into the parameter
+    lDevice = createDevice(iScript);
+    lDevice.values[key(cSelect)] = 9472;
+    lDevice.fail('BI_VisibleChannels', 'x'.repeat(500));
+    iScript.BASE_hwApply(lDevice);
+    check('langer Fehlertext: gekürzt auf 200 Zeichen', lDevice.values[key(cResult)].length === 200);
+
+    // progress
+    const lProgress = [];
+    lDevice = createDevice(iScript);
+    lDevice.values[key(cSelect)] = 9472;
+    iScript.BASE_hwApply(lDevice, undefined, { setText(iText) { lProgress.push(iText); }, setProgress(iPercent) { lProgress.push(iPercent); } });
+    check('progress: endet mit 100 %', lProgress[lProgress.length - 1] === 100 && lProgress.includes('Hardware: Shelly Plus 1 übernommen.'));
+}
+
+// ParameterCalculation of the url
+function testUrl(iScript) {
+    for (const lUrl of ['https://device.openknx.de/X', 'geändert', '', undefined]) {
+        const lOutput = { Output: lUrl };
+        iScript.BASE_hwKeepUrl({ Url: lUrl }, lOutput, { Url: 'https://device.openknx.de/X' });
+        check(`URL "${lUrl}" kommt zurück`, lOutput.Output === 'https://device.openknx.de/X');
+    }
+    let lWritten = false;
+    iScript.BASE_hwKeepUrl({}, { get Output() { return 'U'; }, set Output(iValue) { lWritten = true; } }, { Url: 'U' });
+    check('unveränderte URL wird nicht geschrieben', !lWritten);
+    let lThrown = false;
+    const lReadOnly = { get Output() { return 'x'; }, set Output(iValue) { throw new Error('gesperrt'); } };
+    for (const [lOutput, lContext] of [[lReadOnly, { Url: 'U' }], [{ Output: 'x' }, undefined], [undefined, { Url: 'U' }]])
+        try { iScript.BASE_hwKeepUrl({}, lOutput, lContext); } catch (e) { lThrown = true; }
+    check('BASE_hwKeepUrl wirft nie', !lThrown);
+}
+
+const lSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'Hardware.script.js'), 'utf8');
+check('nur ES3: kein let, const, => und JSON', !/\b(let|const|JSON)\b|=>/.test(lSource.replace(/\/\/.*/g, '')));
+testData(load(cTestData + lSource));
+testData(load(cTestData + lSource), { setText() { }, setProgress() { } });
+testDetails(load(cTestData + lSource));
+testUrl(load(cTestData + lSource));
+console.log(sFails ? sFails + ' Fehler' : 'alles ok');
+process.exit(sFails ? 1 : 0);
