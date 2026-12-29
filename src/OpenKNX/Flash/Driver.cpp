@@ -10,6 +10,18 @@ extern uint32_t __data_end__;
         #include "esp_flash.h"
         #include "spi_flash_mmap.h"
     #endif
+#elif defined(ARDUINO_ARCH_ESP8266)
+extern "C" {
+    #include <spi_flash.h>
+}
+extern uint32_t _flash_code_end; // linker script: end of the code and constants in the flash
+    // The first MB of the flash is mapped here. It allows only aligned 32 bit access, everything else
+    // is done by the exception handler of the core (build flag NON32XFER_HANDLER).
+    #define ESP8266_FLASH_MAP_BASE 0x40200000
+    #define ESP8266_FLASH_MAP_SIZE 0x100000
+    #ifndef NON32XFER_HANDLER
+        #error "OpenKNX on ESP8266 needs the build flag -D NON32XFER_HANDLER"
+    #endif
 #else
 extern uint32_t _EEPROM_start;
 extern uint32_t _FS_start;
@@ -76,6 +88,15 @@ namespace OpenKNX
             _sectorSize = FLASH_SECTOR_SIZE;
             _pageSize = FLASH_PAGE_SIZE;
             _endFree = (uint32_t)(&_FS_start) - 0x10000000lu;
+    #elif defined(ARDUINO_ARCH_ESP8266)
+            _sectorSize = SPI_FLASH_SEC_SIZE;
+            _pageSize = 256;
+            // not ESP.getSketchSize(): it expects the firmware at 0x1000, with an own boot loader there is something else.
+            // The RAM sections behind the code are not included, the linker checks the complete image (esp8266_rodata_to_flash.py)
+            _startFree = (uint32_t)&_flash_code_end - ESP8266_FLASH_MAP_BASE;
+            _endFree = ESP8266_FLASH_MAP_SIZE;
+            if (_offset + _size > _endFree)
+                openknx.hardware.fatalError(FATAL_FLASH_PARAMETERS, "Flash: End behind mapped flash");
     #endif
             logDebugP("flash at 0x%08X with %i size", _offset, _size);
 #endif
@@ -113,6 +134,8 @@ namespace OpenKNX
             return (uint8_t *)_offset;
 #elif defined(ARDUINO_ARCH_ESP32)
             return _mmap;
+#elif defined(ARDUINO_ARCH_ESP8266)
+            return (uint8_t *)ESP8266_FLASH_MAP_BASE + _offset;
 #else
             return (uint8_t *)XIP_BASE + _offset;
 #endif
@@ -211,6 +234,11 @@ namespace OpenKNX
             logIndentUp();
             writeSector();
             logIndentDown();
+#ifdef ARDUINO_ARCH_ESP8266
+            // keep the sector buffer (4 KB of the small heap) only while writing
+            delete[] _buffer;
+            _buffer = nullptr;
+#endif
         }
 
         uint32_t Driver::write(uint32_t relativeAddress, uint8_t value, uint32_t size /* = 1 */)
@@ -393,6 +421,9 @@ namespace OpenKNX
             flash_range_erase((intptr_t)(_offset + (sector * _sectorSize)), _sectorSize);
             rp2040.resumeOtherCore();
             interrupts();
+#elif defined(ARDUINO_ARCH_ESP8266)
+            if (!ESP.flashEraseSector(_offset / _sectorSize + sector))
+                openknx.hardware.fatalError(FATAL_FLASH_PARAMETERS, "flashEraseSector");
 #endif
         }
 
@@ -504,6 +535,9 @@ namespace OpenKNX
             }
             rp2040.resumeOtherCore();
             interrupts();
+#elif defined(ARDUINO_ARCH_ESP8266)
+            if (!ESP.flashWrite(_offset + _bufferSector * _sectorSize, (uint32_t *)_buffer, _sectorSize))
+                openknx.hardware.fatalError(FATAL_FLASH_PARAMETERS, "flashWrite");
 #endif
         }
     } // namespace Flash
