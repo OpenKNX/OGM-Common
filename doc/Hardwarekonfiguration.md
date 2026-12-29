@@ -202,10 +202,10 @@ Die Seite liegt in OGM-Common:
 
 ```
 Gerät auswählen
-1. Gerät bestimmen               [ Vom Gerät lesen ]
+1.  Gerät bestimmen              [         Vom Gerät lesen          ]
     oder selbst auswählen        [ Shelly 2PM Gen3                v ]
-2. Hardware-Werte setzen         [ Werte der gewählten Hardware übernehmen ]
-Letztes Ergebnis                 Shelly 2PM Gen3 übernommen, 11 Werte geändert.
+2.  Hardware-Werte setzen        [    Hardware-Werte übernehmen     ]
+    Letztes Ergebnis             Shelly 2PM Gen3 übernommen, 11 Werte geändert.
 
 Aktuelles Gerät
 Shelly 2PM Gen3
@@ -219,7 +219,9 @@ Weitere Informationen            [ https://device.openknx.de/SHELLY-2PM-GEN3 ]  
   übernommen“ und ein Bild mit einem Fragezeichen, damit die Seite nicht springt. Dieses Bild erscheint auch bei „Alles“. Name und Text stehen über
   dem Bild, der Name ist immer da.
 - **Bild:** Es steht zentriert auf ganzer Breite. Die ETS skaliert Bilder nicht, sie schneidet sie an der Spaltenbreite ab. Gut passen etwa
-  270 x 170 px mit transparentem Hintergrund, die ETS6 hat ein helles und ein dunkles Design.
+  270 x 170 px.
+- **Tabelle:** Die ETS zeichnet Knöpfe mit einem Rand, das Dropdown nicht. Es steht deshalb in einer inneren Tabelle mit 1 % Abstand links und
+  rechts. „Letztes Ergebnis“ steht unter der Tabelle, weil die ETS Texte in einer Zelle nicht umbricht.
 - **URL:** Aus einem `ParameterSeparator` oder einem Parameter mit `Access="Read"` kann man in der ETS nicht kopieren. Jedes Gerät mit `url`
   hat deshalb ein eigenes, änderbares Feld mit der URL als Default. Das Dropdown blendet das passende ein. Eine `ParameterCalculation` je Feld
   setzt Änderungen sofort zurück: Das Feld ist ihr Eingang und Ausgang, die URL steht in `LRTransformationParameters`. Der `AliasName` muss
@@ -434,6 +436,9 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
    Nummer, die vorher der 2PM Gen3 hatte. Beide Geräte zeigten trotzdem ihre eigene URL. Feste Nummern sind also nicht nötig.
 8. Kann das Skript auch Texte, Kommazahlen und Farben setzen?
    **Ja (2026-12-29).** Geprüft mit der Beschreibung eines Binäreingangs, dem Breitengrad und einer RGB-Farbe. Ein zweites Übernehmen ändert 0 Werte.
+9. Funktioniert die Seite in zwei Schritten („Vom Gerät lesen“ wählt nur aus)?
+   **Ja (ETS5 und ETS6, 2026-12-29).** Geprüft mit einem REG1-Base: lesen, übernehmen, Rückfrage verneinen, unbekannte Firmware-Variante. Auswahl und
+   Werte überstehen auch das Update von der vorigen Version (ETS6).
 
 Nebenbei geklärt: `progress` gibt es nur bei Knöpfen mit `EventHandlerOnline`. Ohne Verbindung zum Gerät ist es undefiniert, das gemeinsame
 Skript muss das prüfen.

@@ -198,7 +198,7 @@ Man kann das Gerät auch **selbst auswählen**. Dabei prüft die ETS nicht, ob d
 
 **2. Hardware-Werte setzen**
 
-**Werte der gewählten Hardware übernehmen** drücken. Erst dadurch ändern sich die Einstellungen, der erste Schritt allein bewirkt nichts.
+**Hardware-Werte übernehmen** drücken. Erst dadurch ändern sich die Einstellungen, der erste Schritt allein bewirkt nichts.
 
 * Der Knopf überschreibt alle Werte, die von der Hardware abhängen, auch wenn man sie selbst geändert hat. Dazu gehören z.B. die Anzahl der Kanäle oder die Häkchen auf der Seite "Module". Andere Einstellungen ändert er nicht.
 * Hat das Gerät weniger Module oder Kanäle, verschwinden deren Kommunikationsobjekte. Die ETS entfernt dann auch die Gruppenadressen, die damit verknüpft sind. Die ETS6 fragt vorher nach. Antwortet man mit "Nein", bleiben die Einstellungen, wie sie waren, und die Auswahl geht auf das vorige Gerät zurück. Die ETS5 fragt nicht.
