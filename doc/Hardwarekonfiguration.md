@@ -1,8 +1,8 @@
 # **Hardwarekonfiguration für OpenKNX-Geräte**
 
 > **Status:** Die Hardware-Seite in OGM-Common samt „Vom Gerät lesen“, der OpenKNXproducer, der Build je Eintrag und die Antwort der Firmware sind
-> umgesetzt (Schritte 1 bis 4 im [Vorgehen](#vorgehen)). Die Umstellung der OAMs und der Agent folgen. Die Tests in der ETS und am Gerät können
-> einzelne Punkte noch ändern.
+> umgesetzt (Schritte 1 bis 4 im [Vorgehen](#vorgehen)). Die Umstellung der OAMs und der Agent folgen. Die Hardware-Seite ist in ETS5
+> und ETS6 getestet, das Lesen mit einem REG1-Base. Rückmeldungen von Testern können einzelne Punkte noch ändern.
 
 Kurze Begriffe: *OAM* ist eine OpenKNX-Applikation, *HW-Werte* sind Parameter, die von der Hardware abhängen (z. B. die Zahl der Relais),
 *Device-Registry* sind die Gerätedateien in `OGM-HardwareConfig/devices`.
