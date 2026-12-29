@@ -129,8 +129,10 @@ function testData(iScript, iProgress) {
             run(lDevice, lOld);
             const lBefore = snapshot(lDevice);
             lDevice.fail(lName, lMessage);
+            iScript.sLog.length = 0;
             run(lDevice, lNew);
-            check(`Abbruch bei ${lName}: ${lResult}${lSuffix}`, snapshot(lDevice) === lBefore && lDevice.values[key(cResult)] === lResult);
+            check(`Abbruch bei ${lName}: ${lResult}${lSuffix}`, snapshot(lDevice) === lBefore && lDevice.values[key(cResult)] === lResult
+                && iScript.sLog.join() === (lMessage === cAbort ? '' : 'Hardware: ' + lMessage));
         }
 }
 
@@ -219,7 +221,6 @@ function testRead(iSource) {
     const cDropdownBefore = 9495, cApplied = 9472, cWifi = 1992818688 + 9488;
     const cInvalid = 'Keine gültige Antwort vom Gerät. Ist es verbunden und die Firmware aktuell?';
     const cNoNumber = 'Die Firmware nennt keine Gerätenummer. Es wurde nichts geändert.';
-    const cAborted = 'Abgebrochen, es wurde nichts geändert.';
 
     // iAnswer is returned by the device, an Error is thrown instead
     const read = (iAnswer, iOptions = {}) => {
@@ -230,8 +231,6 @@ function testRead(iSource) {
         lScript.BASE_hwApply(lDevice);
         lDevice.values[key(cSelect)] = cDropdownBefore;
         lDevice.log.length = 0;
-        if (iOptions.undo) lDevice.withUndo = (iTitle, iFunction) => iOptions.undo(iFunction, lDevice, iTitle);
-        if (iOptions.fail) lDevice.fail(iOptions.fail, iOptions.message || cAbort, iOptions.always);
         const lCalls = [], lProgress = [];
         const call = iName => {
             lDevice.log.push(iName);
@@ -267,22 +266,20 @@ function testRead(iSource) {
             && iRun.calls.join() === '[158,4,[0]]';
     };
 
-    const success = (iTitle, iRun, iKey) => {
-        const lScript = iRun.script, lHardware = lScript.BASE_hwDevices[iKey], lOld = lScript.BASE_hwDevices[cApplied];
-        const lValue = (iDevice, iName) => iName in iDevice.values ? iDevice.values[iName] : lScript.BASE_hwDefaults[iName];
-        const lNames = Object.keys(lScript.BASE_hwDefaults);
-        const lCount = lNames.filter(lName => lValue(lOld, lName) !== lValue(lHardware, lName)).length;
-        check(`Lesen, ${iTitle}: gelesen und übernommen`, !iRun.thrown && iRun.dropdown === iKey && connection(iRun)
-            && iRun.result === `${lHardware.name} gelesen und übernommen, ${lCount} Werte geändert.`
-            && lNames.every(lName => iRun.device.values[key(lName)] === lValue(lHardware, lName))
-            && iRun.device.values[key(cState)] === lHardware.state && iRun.device.values[key(cDevice)] === iKey
-            && percent(iRun) === 100 && iRun.progress.includes(`Hardware: ${lHardware.name} gelesen und übernommen.`));
+    // just the dropdown and the result change, taking over the values is the second step
+    const success = (iTitle, iRun, iKey, iTaken) => {
+        const lName = iRun.script.BASE_hwDevices[iKey].name;
+        const lResult = `${lName} erkannt. ` + (iTaken ? 'Die Werte sind schon übernommen.' : 'Bitte noch die Werte übernehmen.');
+        check(`Lesen, ${iTitle}: ${lResult}`, !iRun.thrown && iRun.dropdown === iKey && connection(iRun) && iRun.result === lResult
+            && iRun.changed.sort().join() === [key(cSelect), key(cResult)].sort().join()
+            && percent(iRun) === 100 && iRun.progress.includes('Hardware: ' + lResult));
     };
     success('2PM Gen3', read([0, 1, 0x25, 0x10, 0, 0]), 9488);
     success('neuere Formatversion', read([0, 1, 0x25, 0x10, 0, 0, 99]), 9488);
     success('Variante WIFI', read([0, 1, 0x25, 0x10, 0x76, 0xC8]), cWifi);
     success('.NET-Byte-Array ohne Methoden', read({ length: 6, 0: 0, 1: 1, 2: 0x25, 3: 0x10, 4: 0, 5: 0 }), 9488);
     success('disconnect wirft', read([0, 1, 0x25, 0x10, 0, 0], { disconnect: 'getrennt' }), 9488);
+    success('schon übernommenes Gerät', read([0, 1, 0x25, 0x00, 0, 0]), cApplied, true);
     const lSilent = read([0, 1, 0x25, 0x10, 0, 0], { noProgress: true });
     check('Lesen ohne progress', !lSilent.thrown && lSilent.dropdown === 9488);
 
@@ -291,9 +288,9 @@ function testRead(iSource) {
         check(`Lesen, ${iTitle}: ${iResult}`, !iRun.thrown && iRun.dropdown === cDropdownBefore && iRun.result === iResult
             && iRun.changed.join() === key(cResult) && iConnection(iRun) && percent(iRun) === 100);
     };
-    failure('unbekanntes Gerät', read([0, 1, 0x25, 0x11, 0, 0]), 'Das Gerät mit der Nummer 0x2511 steht nicht in der Liste. Es wurde nichts geändert.');
-    failure('Nummer mit führender Null', read([0, 1, 0x00, 0xAB, 0, 0]), 'Das Gerät mit der Nummer 0x00AB steht nicht in der Liste. Es wurde nichts geändert.');
-    failure('unbekannte Variante', read([0, 1, 0x25, 0x10, 0x12, 0x34]), 'Von Gerät 0x2510 steht diese Firmware-Variante nicht in der Liste. Es wurde nichts geändert.');
+    failure('unbekanntes Gerät', read([0, 1, 0x25, 0x11, 0, 0]), 'Das Gerät mit der Nummer 0x2511 steht nicht in der Liste. Es wurde nichts geändert. Bitte die Hardware von Hand auswählen, im Zweifel „Alles“.');
+    failure('Nummer mit führender Null', read([0, 1, 0x00, 0xAB, 0, 0]), 'Das Gerät mit der Nummer 0x00AB steht nicht in der Liste. Es wurde nichts geändert. Bitte die Hardware von Hand auswählen, im Zweifel „Alles“.');
+    failure('unbekannte Variante', read([0, 1, 0x25, 0x10, 0x12, 0x34]), 'Von Gerät 0x2510 steht diese Firmware-Variante nicht in der Liste. Es wurde nichts geändert. Bitte die Hardware von Hand auswählen, im Zweifel „Alles“.');
     failure('ohne DEVICE_NO', read([1]), cNoNumber);
     for (const [lTitle, lAnswer] of [['null', null], ['undefined', undefined], ['leer', []], ['zu kurz', [0, 1, 0x25]], ['5 Byte', [0, 1, 0x25, 0x10, 0]],
         ['DEVICE_NO 0', [0, 1, 0, 0, 0, 0]], ['DEVICE_NO 0 mit Prüfzahl', [0, 1, 0, 0, 0x76, 0xC8]]])
@@ -305,61 +302,17 @@ function testRead(iSource) {
     const lLong = read(new Error('x'.repeat(500)));
     check('Lesen, langer Fehlertext: gekürzt auf 200 Zeichen', !lLong.thrown && lLong.result.length === 200);
 
-    // the user answers "no" to the question of ETS about group addresses, at a value and at the dropdown
-    for (const lName of ['SWA_VisibleChannels', cSelect, cDevice]) {
-        const lRun = read([0, 1, 0x25, 0x10, 0, 0], { fail: lName });
-        check(`Lesen, Abbruch bei ${lName}: ${cAborted}`, !lRun.thrown && lRun.dropdown === cDropdownBefore && lRun.result === cAborted
-            && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100);
-    }
-
-    // withUndo (since ETS 6.1.1), all parameters are written during the transaction
-    let lUndone = 0;
-    const cUndo = (iFunction, iDevice, iTitle) => {
-        const lCount = iDevice.log.length;
-        iFunction();
-        if (lCount === 3 && typeof iTitle === 'string' && iTitle) lUndone++;
-    };
-    success('mit withUndo', read([0, 1, 0x25, 0x10, 0, 0], { undo: cUndo }), 9488);
-    check('Lesen, withUndo wird einmal aufgerufen, nach dem Trennen und vor dem ersten Schreiben', lUndone === 1);
-    // the answer "no" arrives at a value or at the end of the transaction, then ETS has already reverted it
-    const revert = iMessage => (iFunction, iDevice) => {
-        const lValues = { ...iDevice.values };
-        iFunction();
-        Object.assign(iDevice.values, lValues);
-        throw new Error(iMessage);
-    };
-    for (const [lTitle, lOptions] of [['bei einem Wert', { undo: cUndo, fail: 'SWA_VisibleChannels' }], ['am Ende', { undo: revert(cAbort) }]]) {
-        const lRun = read([0, 1, 0x25, 0x10, 0, 0], lOptions);
-        check(`Lesen, withUndo, "Nein" ${lTitle}: ${cAborted}`, !lRun.thrown && lRun.dropdown === cDropdownBefore && lRun.result === cAborted
-            && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100 && !lRun.script.sLog.length);
-    }
-
-    // ETS6 locks the device during an online action, unlinking the group addresses fails. Then just the dropdown changes,
-    // so the page shows its hint, and the other button takes over the values, there ETS is able to ask
-    const cUnlink = "The operation 'Unlink '13.0.39 Shelly: 37: Temperatur' ...";
-    const cPending = 'Shelly 2PM Gen3 erkannt. Bitte noch „Werte aus gewählter Hardware übernehmen“ drücken, '
-        + 'nur dort kann die ETS nach verknüpften Gruppenadressen fragen.';
-    const lEnd = read([0, 1, 0x25, 0x10, 0, 0], { undo: revert(cUnlink) });
-    check('Lesen, withUndo, Fehler am Ende: Gerät gewählt, nichts übernommen', !lEnd.thrown && lEnd.dropdown === 9488 && lEnd.result === cPending
-        && lEnd.changed.sort().join() === [key(cSelect), key(cResult)].sort().join());
-    for (const lName of ['SWA_VisibleChannels', cSelect, cDevice]) {
-        const lRun = read([0, 1, 0x25, 0x10, 0, 0], { fail: lName, message: cUnlink });
-        check(`Lesen, Fehler bei ${lName}: Gerät gewählt, nichts übernommen`, !lRun.thrown && lRun.script.sLog.join() === 'Hardware: ' + cUnlink && lRun.dropdown === 9488 && lRun.result === cPending
-            && lRun.changed.sort().join() === [key(cSelect), key(cResult)].sort().join() && connection(lRun) && percent(lRun) === 100);
-        lRun.script.BASE_hwApply(lRun.device);
-        check(`Lesen, Fehler bei ${lName}, danach Übernehmen`, lRun.device.values['SWA_VisibleChannels:1'] === 2 && lRun.device.values[key(cDevice)] === 9488
-            && lRun.device.values[key(cState)] === 1029441735 && /^Shelly 2PM Gen3 übernommen, \d+ Werte geändert\.$/.test(lRun.device.values[key(cResult)]));
-    }
-    // the user answers "no" there: back to the device whose values are applied
-    const lNo = read([0, 1, 0x25, 0x10, 0, 0], { fail: 'SWA_VisibleChannels', message: cUnlink });
+    // second step: takes over the values of the device
+    const lRead = read([0, 1, 0x25, 0x10, 0, 0]);
+    lRead.script.BASE_hwApply(lRead.device);
+    check('Lesen, danach Übernehmen', lRead.device.values['SWA_VisibleChannels:1'] === 2 && lRead.device.values[key(cDevice)] === 9488
+        && lRead.device.values[key(cState)] === 1029441735 && /^Shelly 2PM Gen3 übernommen, \d+ Werte geändert\.$/.test(lRead.device.values[key(cResult)]));
+    // the user answers "no" to the question of ETS about group addresses: back to the device whose values are applied
+    const lNo = read([0, 1, 0x25, 0x10, 0, 0]);
     lNo.device.fail('SWA_VisibleChannels', cAbort);
     lNo.script.BASE_hwApply(lNo.device);
-    check('Lesen mit Fehler, danach Übernehmen mit "Nein"', lNo.device.values[key(cSelect)] === cApplied && lNo.device.values[key(cDevice)] === cApplied
-        && lNo.device.values['SWA_VisibleChannels:1'] === 1 && lNo.device.values[key(cResult)] === cAborted);
-    const lLocked = read([0, 1, 0x25, 0x10, 0, 0], { fail: 'SWA_VisibleChannels', message: 'gesperrt', always: true });
-    check('Lesen, Zurückschreiben scheitert: Fehler geht an die ETS', lLocked.thrown === 'gesperrt');
-    const lLockedUndo = read([0, 1, 0x25, 0x10, 0, 0], { undo: cUndo, fail: 'SWA_VisibleChannels', message: 'gesperrt', always: true });
-    check('Lesen, withUndo, Zurückschreiben scheitert: Fehler geht an die ETS', lLockedUndo.thrown === 'gesperrt');
+    check('Lesen, danach Übernehmen mit "Nein"', lNo.device.values[key(cSelect)] === cApplied && lNo.device.values[key(cDevice)] === cApplied
+        && lNo.device.values['SWA_VisibleChannels:1'] === 1 && lNo.device.values[key(cResult)] === 'Abgebrochen, es wurde nichts geändert.' && !lNo.script.sLog.length);
 }
 
 // ParameterCalculation of the url

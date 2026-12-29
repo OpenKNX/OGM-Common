@@ -152,7 +152,7 @@ Sonderfälle: mehrere Firmwares für ein Gerät, Angabe nur mit Nummer, nicht re
 | `id`, `no` | `DEVICE_ID` und `DEVICE_NO`, eines von beiden genügt. Der Producer sucht das Gerät damit in `OGM-HardwareConfig/devices/`. Stehen beide da, müssen sie zusammenpassen |
 | `info` | Nur bei mehreren Firmwares für ein Gerät, Zeichen `A-Z a-z 0-9 -`. Erscheint im Dropdown als „… (WIFI)“, `Build-Hardware.ps1` macht daraus `[auto]_WIFI` |
 | `name` | Nur für Geräte, die nicht in der Registry stehen, höchstens 100 Zeichen. Sie brauchen `id`, `no` und `name`. Steht das Gerät in der Registry, gilt deren Name |
-| `image` | Optional, Pfad relativ zum JSON, PNG oder JPEG, höchstens 500 px breit |
+| `image` | Optional, Pfad relativ zum JSON, PNG oder JPEG, höchstens 500 px breit, empfohlen etwa 270 x 170 px mit transparentem Hintergrund |
 | `text` | Optional, Infotext für zwei Textelemente zu je 255 Zeichen. Der Producer teilt ihn an einem Zeilenumbruch oder Leerzeichen. Leerzeichen und Zeilenumbrüche an der Teilung und am Ende entfallen |
 | `url` | Optional, Link zu weiteren Informationen, höchstens 255 Zeichen. Ersetzt den QR-Code |
 | `build` | Pflicht. Parameter von `Build-Step.ps1`, die [`Build-Hardware.ps1`](Build-and-release-environment.md#build-hardwareps1) weitergibt: `pioEnv`, `featureSet`, optional `firmwareName` (sonst `[auto]`), `productName`, `fixedName` |
@@ -202,17 +202,24 @@ Die Seite liegt in OGM-Common:
 
 ```
 Gerät auswählen
-Gerätetyp   [ Shelly 2PM Gen3                v ]
-            [ Werte aus gewählter Hardware übernehmen ]   [ Vom Gerät lesen ]
-Beide Knöpfe überschreiben geänderte Hardware-Werte.
-(!) Die Werte der gewählten Hardware sind noch nicht übernommen.           <- nur wenn nötig, zusätzlich Markierung im Baum
-[Bild auf ganzer Breite]
+1. Gerät bestimmen               [ Vom Gerät lesen ]
+    oder selbst auswählen        [ Shelly 2PM Gen3                v ]
+2. Hardware-Werte setzen         [ Werte der gewählten Hardware übernehmen ]
+Letztes Ergebnis                 Shelly 2PM Gen3 übernommen, 11 Werte geändert.
+
+Aktuelles Gerät
+Shelly 2PM Gen3
 2 Relais oder 1 Rollladen, 2 Schalteingänge, ...
-Weitere Informationen   [ https://device.openknx.de/SHELLY-2PM-GEN3 ]      <- nur mit url, nicht änderbar, aber kopierbar
-Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
+                      [Bild, zentriert]
+Weitere Informationen            [ https://device.openknx.de/SHELLY-2PM-GEN3 ]      <- nur mit url, nicht änderbar, aber kopierbar
 ```
 
-- **Bild:** Es steht auf ganzer Breite, der Text darunter. Die ETS skaliert Bilder nicht, sie schneidet sie an der Spaltenbreite ab.
+- **Zwei Schritte:** Erst das Gerät bestimmen, durch Lesen oder von Hand, dann die Werte übernehmen. Nur der zweite Schritt ändert HW-Werte.
+- **Aktuelles Gerät:** Name, Text, Bild und URL erscheinen erst, wenn die Werte übernommen sind. Bis dahin stehen dort der Hinweis „noch nicht
+  übernommen“ und ein Bild mit einem Fragezeichen, damit die Seite nicht springt. Dieses Bild erscheint auch bei „Alles“. Name und Text stehen über
+  dem Bild, der Name ist immer da.
+- **Bild:** Es steht zentriert auf ganzer Breite. Die ETS skaliert Bilder nicht, sie schneidet sie an der Spaltenbreite ab. Gut passen etwa
+  270 x 170 px mit transparentem Hintergrund, die ETS6 hat ein helles und ein dunkles Design.
 - **URL:** Aus einem `ParameterSeparator` oder einem Parameter mit `Access="Read"` kann man in der ETS nicht kopieren. Jedes Gerät mit `url`
   hat deshalb ein eigenes, änderbares Feld mit der URL als Default. Das Dropdown blendet das passende ein. Eine `ParameterCalculation` je Feld
   setzt Änderungen sofort zurück: Das Feld ist ihr Eingang und Ausgang, die URL steht in `LRTransformationParameters`. Der `AliasName` muss
@@ -221,26 +228,19 @@ Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
 - **Dropdown:** „Alles“ (Wert 0, Default), dann die Geräte, für die der aktuelle Build Firmware baut (`onlyFor`). Fehlt der gewählte
   Wert nach einem Update, fällt die ETS auf „Alles“ zurück.
 - **Übernehmen:** setzt die Werte ohne Gerät, bei „Alles“ die Defaults.
-- **Vom Gerät lesen:** fragt das Gerät mit der [Abfrage `158/4`](#firmware-und-build) nach `DEVICE_NO` und der Prüfzahl von `info`, stellt das
-  Dropdown um und übernimmt die Werte. Das Gerät braucht dafür nur die physikalische Adresse, die im Projekt eingetragen ist, und eine Firmware, die die Abfrage kennt. Es muss
-  nicht mit dieser Applikation programmiert sein. Die Verbindung wird geschlossen, bevor das Skript Parameter schreibt. In diesen Fällen kommt
-  eine Meldung, und nichts ändert sich:
+- **Vom Gerät lesen:** fragt das Gerät mit der [Abfrage `158/4`](#firmware-und-build) nach `DEVICE_NO` und der Prüfzahl von `info` und stellt das
+  Dropdown um. Die Werte übernimmt es nicht. Das Gerät braucht dafür nur die physikalische Adresse, die im Projekt eingetragen ist, und eine Firmware,
+  die die Abfrage kennt. Es muss nicht mit dieser Applikation programmiert sein. In diesen Fällen kommt eine Meldung, und nichts ändert sich:
   - Das Gerät antwortet nicht oder ungültig, z. B. weil es nicht verbunden oder die Firmware zu alt ist.
   - Die Firmware hat keine `DEVICE_NO`.
-  - Die Nummer steht nicht im Dropdown. Die Meldung nennt sie, z. B. `0x0400`.
-  - Die Nummer steht im Dropdown, aber nicht mit diesem `info`. Die Meldung nennt die Nummer und sagt, dass diese Firmware-Variante fehlt.
+  - Die Nummer steht nicht im Dropdown. Die Meldung nennt sie, z. B. `0x0400`, und empfiehlt, die Hardware von Hand auszuwählen, im Zweifel „Alles“.
+    Das Skript wählt „Alles“ nicht selbst: Es könnte das falsche Gerät geantwortet haben, oder die bisherige Auswahl passt bis auf die Variante.
+  - Die Nummer steht im Dropdown, aber nicht mit diesem `info`. Die Meldung sagt, dass diese Firmware-Variante fehlt, und empfiehlt dasselbe.
 
-  Fallen durch die Übernahme KOs mit Gruppenadressen weg, geht es in der ETS6 nicht mit einem Knopfdruck. Sie sperrt das Gerät bis zum Ende der
-  Online-Aktion, auch wenn die Verbindung schon getrennt ist. Parameter lassen sich dann schreiben, das Trennen einer Gruppenadresse schlägt fehl.
-  In diesem Fall steht nur das Dropdown auf dem gelesenen Gerät, die Werte sind unverändert, und der Hinweis „noch nicht übernommen“ erscheint.
-  Die Meldung verweist auf „Werte aus gewählter Hardware übernehmen“, dort fragt die ETS nach. So verfährt das Skript bei jedem Fehler der Übernahme
-  außer dem „Nein“. Den ganzen Fehlertext schreibt es in das Protokoll der ETS (`Log.error`, `%LOCALAPPDATA%\KNX\ETS6\Log\ETS6.log`).
-
-  Knöpfe mit `EventHandlerOnline` laufen nicht von selbst in einer Transaktion der ETS. Das Skript übernimmt die Werte deshalb in
-  `device.withUndo(Beschreibung, Funktion)`, damit man sie in einem Schritt rückgängig machen kann. `withUndo` gibt es ab ETS 6.1.1 (Hilfe des KNX
-  Manufacturer Tool, „Device object“), ältere Versionen übernehmen ohne Transaktion.
-- **Letztes Ergebnis:** Ohne Verbindung zum Gerät gibt es keinen Fortschrittsdialog, ein Abbruch wäre sonst nicht zu sehen. Ob die Zeile bleibt, ist
-  noch offen. Deshalb steht sie allein, und nichts hängt von ihr ab.
+  Warum es nicht gleich übernimmt: Die ETS6 sperrt das Gerät bis zum Ende der Online-Aktion, auch wenn die Verbindung schon getrennt ist. Parameter
+  lassen sich dann schreiben. Fällt dadurch aber ein KO mit Gruppenadresse weg, fragt die ETS nicht nach, und das Trennen schlägt fehl.
+- **Letztes Ergebnis:** Ohne Verbindung zum Gerät gibt es keinen Fortschrittsdialog, ein Abbruch wäre sonst nicht zu sehen. Den ganzen Text eines
+  Fehlers schreibt das Skript in das Protokoll der ETS (`Log.error`, `%LOCALAPPDATA%\KNX\ETS6\Log\ETS6.log`), in der Zeile kann er abgeschnitten sein.
 - **Build-Art:** Sie kommt aus dem Namen der Haupt-XML, beim Producer wie beim Build-Skript: `Shelly.xml` = `Beta`,
   `Shelly-Release.xml` = `Release`, `PMmodul-Big.xml` = `Big`. Der Name gilt wörtlich: Einen Eintrag nur für `Logikmodul-IP.xml` erreicht man mit
   `"onlyFor": "IP"`. Eine neue Option für den Aufruf ist nicht nötig. Der Producer nennt bei jedem Lauf die Build-Art und die Zahl der Geräte, denn
@@ -271,7 +271,7 @@ Werte abgeschalteter Module bleiben also erhalten.
 Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 31 Bit. Aus 0 wird 1. Der HW-Stand rechnet über eine Zeile
 `Name=Wert` je Parameter, nach Namen sortiert. Die Reihenfolge im JSON spielt also keine Rolle.
 
-**Ablauf des Skripts**, für beide Knöpfe gleich:
+**Ablauf des Skripts** beim Übernehmen:
 
 1. Zielwerte bestimmen: Defaults aller HW-Parameter, darüber die Werte des Geräts. So bleiben beim Wechsel keine alten Werte stehen.
    HW-Parameter sind alle, die in irgendeiner `hwConfig` stehen oder mit `op:hardwareDefault` markiert sind. Bei Einträgen anderer Build-Arten
@@ -280,15 +280,13 @@ Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 
 3. Alle Zielwerte samt Modul-Kästchen in einem Durchgang setzen, jeden Parameter höchstens einmal und nur, wenn er sich ändert. Module
    werden nicht vorübergehend eingeschaltet, das könnte Seiteneffekte in der ETS auslösen. JavaScript kann auch inaktive Parameter
    beschreiben (im Prototyp geprüft).
-4. HW-Stand und „Übernommene Hardware“ setzen, beim Lesen auch das Dropdown.
+4. HW-Stand und „Übernommene Hardware“ setzen.
 5. Bei einer Exception alte Werte und Dropdown zurückschreiben und den Abbruch melden, ohne den Fehler weiterzuwerfen. Wirft das Skript
    weiter, nimmt die ETS alles zurück, auch das Zurücksetzen des Dropdowns. Scheitert das Zurückschreiben, wirft es weiter. Dann bleibt das
-   Dropdown auf dem neuen Wert, und der Hinweis erscheint. Beim Übernehmen geht das Dropdown auf das zuletzt übernommene Gerät zurück, denn die
-   neue Auswahl wurde nicht übernommen. Beim Lesen geht es nach einem „Nein“ auf den Wert vor dem Knopfdruck zurück, nach einem anderen Fehler
-   bleibt es auf dem gelesenen Gerät, damit man es mit dem anderen Knopf übernehmen kann. Hat ein Update das Gerät entfernt, auf das das Dropdown
-   zurückgehen soll, steht es nach dem Abbruch auf „Alles“.
+   Dropdown auf dem neuen Wert, und der Hinweis erscheint. Nach einem Abbruch geht das Dropdown auf das zuletzt
+   übernommene Gerät zurück, denn die neue Auswahl wurde nicht übernommen. Hat ein Update dieses Gerät entfernt, steht es auf „Alles“.
    Das „Nein“ des Anwenders erkennt das Skript am Namen `AbortActivityCalculationException` in der Fehlermeldung und meldet nur
-   „Abgebrochen, es wurde nichts geändert.“ Bei allen anderen Fehlern nennt es beim Übernehmen den Grund.
+   „Abgebrochen, es wurde nichts geändert.“ Bei allen anderen Fehlern nennt es den Grund.
 
 ## Firmware und Build
 
@@ -327,7 +325,7 @@ aus dieser Datei mit dem Eintrag. Passt die Firmware nicht zum JSON, bricht der 
 
 ### OGM-Common
 
-- `src/Common.share.xml`: Hardware-Seite, Knöpfe, Parameter und je eine Vorlage für Dropdown-Eintrag, Hinweis, Bild, Text und URL. Zwei Attribute
+- `src/Common.share.xml`: Hardware-Seite, Knöpfe, Parameter, der Bereich „Aktuelles Gerät“ für „Alles“ und je eine Vorlage für Dropdown-Eintrag, Hinweis, Name, Bild, Text und URL. Zwei Attribute
   steuern den Producer: Elemente mit `op:hardwareConfig="true"` gibt es nur mit Build-JSON. `op:hardwarePart` (`image`, `text1`, `text2`, `url`) steht an
   den Teilen einer Vorlage, die bei Geräten ohne diese Angabe entfallen.
 - `src/Hardware.script.js`: Funktionen der Knöpfe, die Daten setzt der Producer davor. Test: `node test/Hardware.script.test.js`, mit einem
@@ -413,7 +411,7 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
    Auch einen Fehler im Skript selbst fängt es ab und meldet ihn mit Grund.
    **Bei einem Online-Knopf fragt die ETS6 nicht (2026-12-29).** Dort kommt sofort ein Fehler („The operation 'Unlink ...“). Das Zurücksetzen klappt
    auch dann. Der Grund steht im Protokoll der ETS: „Ein oder mehrere Geräte sind zur Bearbeitung gesperrt.“ Weder das Trennen der Verbindung
-   vorher noch `device.withUndo` ändern daran etwas. „Vom Gerät lesen“ stellt deshalb in diesem Fall nur das Dropdown um.
+   vorher noch `device.withUndo` ändern daran etwas. „Vom Gerät lesen“ stellt deshalb nur das Dropdown um.
    **Die ETS5 fragt nicht**, sie entfernt die Gruppenadresse ohne Rückfrage. Das ist so akzeptiert.
 3. Läuft `SWA_Relation` (OFM-SwitchActuator) noch, wenn das Skript `SWA_VisibleChannels` setzt?
    **Ja (2026-12-28).** Nach dem Wechsel von 2PM Gen3 auf Plus 1 und zurück ist die Kopplung von Relais 2 mit Relais 1 wieder da.
