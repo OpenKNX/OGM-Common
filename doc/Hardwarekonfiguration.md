@@ -404,6 +404,8 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
 
 ## Fragen an den ETS-Prototyp
 
+Was davon allgemein für die ETS gilt, steht auch in [ETS-Wissen.md](ETS-Wissen.md).
+
 1. Kann das Skript Parameter eines abgeschalteten Moduls setzen, und stimmen die Werte noch, wenn man es später einschaltet?
    **Ja (2026-12-28).** Nach dem Wechsel von 2PM Gen3 auf Plus 1 zeigt die von Hand eingeschaltete Leistungsmessung die Werte des Plus 1.
 2. Wenn das Skript KOs mit Gruppenadressen ausblendet und man die Rückfrage verneint: Kommt die Exception im Skript an, und lässt sich das
