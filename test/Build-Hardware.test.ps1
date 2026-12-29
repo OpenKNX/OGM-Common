@@ -259,9 +259,13 @@ Return $settings
   # ----- two entries with the same target would overwrite each other
   $fixed = @{ firmwareName = "firmware-Same" }
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" } $fixed), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "firmware-same" }))
-  Test-NoBuild "same fixed firmwareName" @("SHELLY-A", "release_A", "REG1-Base", "release_B", "firmware-same")
+  Test-NoBuild "same fixed firmwareName" @("SHELLY-A", "release_A", "REG1-Base", "release_B", "release/Firmware/same")
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" } $fixed), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "firmware-Same"; productName = "SAME" }))
   Test-NoBuild "productName equal to the directory of another fixed firmwareName" @("release_A", "release_B")
+  Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" } @{ firmwareName = "firmware-One"; productName = "Same" }), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "firmware-Two"; productName = "same" }))
+  Test-NoBuild "same productName with different firmwareName" @("SHELLY-A", "release_A", "REG1-Base", "release_B", "release/Firmware/same")
+  Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A"; info = "X" } @{ productName = "Same" }), (New-Entry "release_B" @{ id = "SHELLY-A"; info = "Y" } @{ productName = "Same" }))
+  Test-NoBuild "[auto] twice with the same productName and different info" @("release_A", "release_B", "release/Firmware/Same")
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A"; info = "X" }), (New-Entry "release_B" @{ no = "0x2501"; info = "X" }))
   Test-NoBuild "same device and info with [auto]" @("SHELLY-A", "release_A", "release_B")
   Set-BuildJson @(

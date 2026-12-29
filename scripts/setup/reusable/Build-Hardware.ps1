@@ -113,16 +113,18 @@ foreach ($entry in $entries) {
   if ($build.fixedName -eq $true) { $parameters.FixedName = $true }
   if (@($build.debugFor) -contains $buildKind) { $parameters.DebugBuild = $true }
 
-  # Build-Step.ps1 overwrites a fixed name silently and finds a second "[auto]" only after its build
-  $name = $parameters.firmwareName
-  if ($name -match '^\[auto\]') {
-    $target = "auto|$id|$info"
-    $clash = "the same device with the same info"
+  # Each entry needs its own directory below release/Firmware, Build-Step.ps1 would overwrite the files of the
+  # other one, or finds it only after the build. The directory of "[auto]" without productName comes from
+  # DEVICE_NAME, so these are compared by device and info. The prefix keeps both kinds of keys apart.
+  $dir = $build.productName
+  if (!$dir -and $parameters.firmwareName -notmatch '^\[auto\]') { $dir = $parameters.firmwareName.Replace("firmware-", "") }
+  if ($dir) {
+    $target = "dir|$dir"
+    $clash = "the same directory release/Firmware/$dir"
   }
   else {
-    $dir = if ($build.productName) { $build.productName } else { $name.Replace("firmware-", "") }
-    $target = "fixed|$dir|$name"
-    $clash = "the same firmware '$dir/$name'"
+    $target = "auto|$id|$info"
+    $clash = "the same device with the same info"
   }
   if ($targets.ContainsKey($target)) {
     Exit-WithError "$buildJson, $($targets[$target]) and device '$label' ($($build.pioEnv)) have $clash for build kind '$buildKind', one would overwrite the other"
