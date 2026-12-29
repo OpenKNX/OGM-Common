@@ -20,6 +20,12 @@ für Menschen und KI-Werkzeuge gedacht. Bitte vor Änderungen an ETS-XML oder ET
 
 ## Layout
 
+- **Die Breite einer Tabelle (`Layout="Grid"`) ist konstant und hängt nicht vom Fenster ab**, obwohl man die Spalten in Prozent angibt. 100 % sind etwa
+  530 px. Eine Spalte darf höchstens 100 % breit sein (nur ganze Zahlen), alle zusammen höchstens 200 %.
+  - Folge: Prozente lassen sich in feste Pixel umrechnen, 1 % sind gut 5 px. Eine Tabelle muss man nicht bei verschiedenen Fensterbreiten prüfen.
+    Für mehr Platz darf sie breiter als 100 % sein.
+  - Beleg: Team, Breite einer Spalte auch Schema. 530 px: gemessen in ETS6 (2026-12-29), die Messung ETS5 für den Generator ergab 525 bis 538 px. Deren Dokumentation sagt
+    allerdings, die Seitenbreite folge dem Fenster.
 - **Text in einer Tabellenzelle (`Layout="Grid"`) wird nicht umgebrochen.**
   - Folge: Lange Texte gehören außerhalb der Tabelle. Ein Textparameter mit `Access="Read"` bricht dort von selbst um, ohne weitere Angaben.
   - Beleg: Zelle: Team. Umbruch außerhalb: Test ETS6 (2026-12-29).
@@ -32,13 +38,13 @@ für Menschen und KI-Werkzeuge gedacht. Bitte vor Änderungen an ETS-XML oder ET
   - Beleg: Scrollleiste: Messung ETS5 für den Generator im Branch `ec/feat-hw-profiler` von OGM-HardwareConfig. Eine Zeile ohne Scrollleiste: Test ETS5
     und ETS6 (2026-12-29).
 - **Leerzeichen am Anfang eines `ParameterSeparator`-Textes bleiben erhalten.**
-  - Folge: Damit kann man einrücken. Spalten in Prozent wachsen mit dem Fenster, Leerzeichen nicht.
+  - Folge: Damit kann man einrücken, ein Leerzeichen ist etwa 3,5 px breit.
   - Beleg: Test ETS6 (2026-12-29).
-- **Bilder werden an der Spaltenbreite abgeschnitten, nicht an sie angepasst.** `HorizontalAlignment="Stretch"` hilft in der ETS5 nicht. Die Seite ist
-  etwa 525 bis 538 px breit und folgt dem Fenster. Mit der Windows-Skalierung (z. B. 125 %) wachsen Bilder, Text im Bild wird dabei weich.
+- **Bilder werden an der Spaltenbreite abgeschnitten, nicht an sie angepasst.** `HorizontalAlignment="Stretch"` hilft in der ETS5 nicht. Mit
+  der Windows-Skalierung (z. B. 125 %) wachsen Bilder, Text im Bild wird dabei weich.
   - Folge: Bilder auf ganzer Breite zeigen, höchstens 500 px breit. Zentriert steht ein Bild mit `HorizontalAlignment="Middle"` in
     einer Tabelle mit einer Spalte zu 100 %.
-  - Beleg: Test ETS5 und ETS6 (2026-12-28), Breite und Skalierung aus der Messung für den Generator.
+  - Beleg: Test ETS5 und ETS6 (2026-12-28), `Stretch` und Skalierung aus der Messung für den Generator.
 - **Die ETS hat kein dunkles Design.**
   - Folge: Bilder müssen nur auf hellem Hintergrund gut aussehen.
   - Beleg: Team, mit ETS6 geprüft (2026-12-29).
