@@ -170,6 +170,53 @@ with open("include/buildtime.h", "w") as build_file:
 print("{}  Build: {}{}".format(console_color.CYAN, build_datetime, console_color.END))
 print()
 
+# ── Hardware info ─────────────────────────────────────────────────────────
+#
+# A project may describe its devices in src/<OAM>.build.json (see
+# doc/Hardwarekonfiguration.md). "info" tells several firmwares of one device
+# apart. The entry of the current env is looked up here, and OGM-Common gets the
+# check number of its "info" as OPENKNX_HARDWARE_INFO. The define goes to this
+# library only, so nothing else is rebuilt if "info" changes.
+
+def _find_hardware_info(src_dir, pio_env):
+    """info of the entry for pio_env, "" without a build JSON or an entry, ValueError if this is ambiguous"""
+    # does not match the proposal of the producer, <OAM>.build.proposal.json
+    paths = sorted(pathlib.Path(src_dir).glob("*.build.json"))
+    if not paths:
+        return ""
+    if len(paths) > 1:
+        raise ValueError("More than one build JSON: {}".format(", ".join(str(path) for path in paths)))
+
+    def without_prefix(name):
+        return re.sub(r"^(release|develop)_", "", name)
+
+    try:
+        with open(paths[0], encoding="utf-8-sig") as json_file:
+            entries = [(device["build"]["pioEnv"], device.get("info", "")) for device in json.load(json_file)["devices"]]
+        matches = [entry for entry in entries if entry[0] == pio_env]
+        if not matches:
+            matches = [entry for entry in entries if without_prefix(entry[0]) == without_prefix(pio_env)]
+        infos = sorted(set(info for _, info in matches))
+        if not all(isinstance(info, str) for info in infos):
+            raise TypeError("info is not a text")
+    except (ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ValueError("Invalid build JSON {}: {!r}".format(paths[0], error)) from error
+    if len(infos) > 1:
+        raise ValueError("Several entries with different info for env {} in {}: {}".format(
+            pio_env, paths[0], ", ".join('"{}"'.format(info) for info in infos)))
+    return infos[0] if infos else ""
+
+
+def _hardware_info_check(info):
+    """15 bit check number of info like in OpenKNXproducer (FNV-1a), 0 just for no info"""
+    if not info:
+        return 0
+    value = 2166136261
+    for byte in info.encode("utf-8"):
+        value = ((value ^ byte) * 16777619) & 0xFFFFFFFF
+    return (value & 0x7FFF) or 1
+
+
 # ── Device identity ───────────────────────────────────────────────────────
 #
 # Writes .pio/build/<env>/openknx-build.json with the DEVICE_ID / DEVICE_NAME /
@@ -181,9 +228,10 @@ print()
 # of the headers is not an option, the nested #ifdef blocks decide which
 # definition applies. Envs without a DEVICE_ID get an empty object; deviceNo is
 # only written if DEVICE_NO is defined (as "0x" and 4 hex digits). Any problem
-# here is only reported, it never fails the build.
+# here is only reported, it never fails the build. "info" is added if the build
+# JSON has one for this env.
 
-def _generate_openknx_build_json():
+def _generate_openknx_build_json(hardware_info):
     from SCons.Subst import quote_spaces
     print("{}Generate openknx-build.json{}".format(console_color.YELLOW, console_color.END))
     build_info = {}
@@ -235,6 +283,9 @@ def _generate_openknx_build_json():
             print("{}  No DEVICE_ID defined for {}{}".format(console_color.CYAN, env["PIOENV"], console_color.END))
     except Exception as error:
         print("{}  Could not determine device id: {}{}".format(console_color.YELLOW, error, console_color.END))
+    # added after the messages above, they depend on an empty object
+    if hardware_info:
+        build_info["info"] = hardware_info
     try:
         with open(os.path.join(env.subst("$BUILD_DIR"), "openknx-build.json"), "w", encoding="utf-8") as build_file:
             json.dump(build_info, build_file)
@@ -242,7 +293,21 @@ def _generate_openknx_build_json():
         print("{}  Could not write openknx-build.json: {}{}".format(console_color.YELLOW, error, console_color.END))
     print()
 
-_generate_openknx_build_json()
+# unlike openknx-build.json this fails the build, the firmware would report a wrong device
+try:
+    hardware_info = _find_hardware_info(env.subst("$PROJECT_SRC_DIR"), env["PIOENV"])
+    if hardware_info:
+        common_builders = [lb for lb in lib_builders if lb.name == "OGM-Common"]
+        if not common_builders:
+            raise ValueError("Library OGM-Common not found, cannot pass the hardware info to the firmware")
+        for lib_builder in common_builders:
+            lib_builder.env.Append(CPPDEFINES=[("OPENKNX_HARDWARE_INFO", _hardware_info_check(hardware_info))])
+        print("{}  Hardware info: {} ({}){}".format(console_color.CYAN, hardware_info, _hardware_info_check(hardware_info), console_color.END))
+except ValueError as error:
+    print("{}  {}{}".format(console_color.RED, error, console_color.END))
+    raise SystemExit(1)
+
+_generate_openknx_build_json(hardware_info)
 
 # delete old file
 if os.path.isfile("lib/OGM-Common/include/knxprod.h"):
