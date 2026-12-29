@@ -29,9 +29,13 @@ für Menschen und KI-Werkzeuge gedacht. Bitte vor Änderungen an ETS-XML oder ET
 - **Text in einer Tabellenzelle (`Layout="Grid"`) wird nicht umgebrochen.**
   - Folge: Lange Texte gehören außerhalb der Tabelle. Ein Textparameter mit `Access="Read"` bricht dort von selbst um, ohne weitere Angaben.
   - Beleg: Zelle: Team. Umbruch außerhalb: Test ETS6 (2026-12-29).
+- **Texte in einer Zelle haben links etwa 3 px Rand.**
+  - Folge: Eine Spalte für „1.“, „2.“ usw. braucht 3 %, 2 % sind zu wenig.
+  - Beleg: Test ETS6 (2026-12-30).
 - **Knöpfe haben einen Rand, Dropdowns nicht.** In derselben Spalte ist ein Knopf links und rechts etwa 3 bis 4 px schmaler. Eine Breite kann man
   für ihn nicht angeben, Zellen lassen sich nicht verbinden.
   - Folge: Für gleiche Breiten muss man das Dropdown schmaler machen, z. B. mit einer inneren Tabelle, siehe nächster Punkt.
+    1 % davor und dahinter passt bis auf 1 px.
   - Beleg: Test ETS6 (2026-12-29), Schema.
 - **Ein eingebetteter Block in einer Zelle kann eine Scrollleiste bekommen.**
   - Folge: Innere Tabellen immer auch in der ETS5 ansehen. Eine Tabelle mit einer Zeile und einem Dropdown geht ohne Scrollleiste.
