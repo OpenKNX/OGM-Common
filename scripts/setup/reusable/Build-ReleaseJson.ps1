@@ -12,7 +12,8 @@
 #    Build-ReleaseJson.ps1 Check [-EtsXml <src/xml-file>]
 #        started by the developer, runs the checks of Init without a build and writes nothing:
 #        for the given xml or every xml in src/ with op:ETS, AppId from op:ETS; also reports the calls
-#        of Build-Step.ps1 in scripts/Build-Release.ps1 with a fixed name and without -FixedName;
+#        of Build-Step.ps1 in scripts/Build-Release.ps1 with a fixed name and without -FixedName,
+#        and, if it calls Build-Hardware.ps1, the same for the entries of src/*.build.json;
 #        ends with the number of messages and a note on the checks that only the release build can do
 #
 # A release always belongs to one variant, identified by its AppId (MAIN_OpenKnxId << 8 |
@@ -355,18 +356,51 @@ function Get-ConstantValue($ast) {
   return $null
 }
 
-# WARNING per call of Build-Step.ps1 in $buildScript with a fixed name and without -FixedName
+# returns $true if $buildScript calls Build-Hardware.ps1, comments do not count
+function Test-BuildHardwareCall {
+  $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($buildScript)
+  $tokens = $null
+  $errors = $null
+  $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
+  $calls = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.CommandAst] -and
+      $node.CommandElements[0].Extent.Text -match '\bBuild-Hardware\.ps1\b' }, $true)
+  return @($calls).Count -gt 0
+}
+
+# returns the entries of src/*.build.json, from which Build-Hardware.ps1 calls Build-Step.ps1, like Get-BuildStepCalls
+function Get-BuildJsonCalls {
+  foreach ($file in Get-ChildItem -Path $srcDir -Filter "*.build.json" -ErrorAction SilentlyContinue) {
+    $path = "$srcDir/$($file.Name)"
+    Write-Host "Checking $path" -ForegroundColor Blue
+    try { $data = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
+    catch { Write-Warn "$path is no valid JSON, its firmware names are not checked"; continue }
+    foreach ($device in @($data.devices | Where-Object { $_ })) {
+      $name = if ($device.id) { $device.id } else { $device.no }
+      $firmwareName = if ($device.build.firmwareName) { $device.build.firmwareName } else { "[auto]" }
+      @{ where = "$path device $name"; pioEnv = $device.build.pioEnv; FixedName = $device.build.fixedName -eq $true
+         firmwareName = $firmwareName; productName = $device.build.productName }
+    }
+  }
+}
+
+# WARNING per build with a fixed name and without FixedName: calls of Build-Step.ps1 in $buildScript and, if it
+# calls Build-Hardware.ps1, entries of the build JSON
 function Test-BuildScript {
   if (!(Test-Path -Path $buildScript -PathType Leaf)) {
     Write-Note "$buildScript not found, the firmware names are not checked"
     return
   }
   Write-Host "Checking $buildScript" -ForegroundColor Blue
-  $intended = "(or -FixedName, if this name is intended)"
-  foreach ($call in Get-BuildStepCalls) {
+  $calls = @(Get-BuildStepCalls)
+  foreach ($call in $calls) { $call.where = "$buildScript line $($call.line)" }
+  if (Test-BuildHardwareCall) { $calls += @(Get-BuildJsonCalls) }
+  foreach ($call in $calls) {
     if ($call.FixedName) { continue }
-    $where = "$buildScript line $($call.line)"
+    $where = $call.where
     if ($call.pioEnv) { $where += " ($($call.pioEnv))" }
+    # in the build JSON it is a field, not a switch
+    $option = if ($call.line) { "-FixedName" } else { "fixedName" }
+    $intended = "(or $option, if this name is intended)"
     if ($null -eq $call.firmwareName) {
       Write-Note "${where}: the firmware name is not a constant and is not checked"
     }
