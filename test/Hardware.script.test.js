@@ -172,6 +172,15 @@ function testDetails(iScript) {
             && lDevice.values[key(cResult)] === `Fehler, alte Werte und Auswahl wiederhergestellt. Grund: Parameter ${lReason} fehlt`);
     }
 
+    // the update of the application removed the device whose values are applied, so the dropdown has no entry for it
+    lDevice = createDevice(iScript);
+    lDevice.values[key(cDevice)] = 4711;
+    lDevice.values[key(cSelect)] = 9472;
+    lDevice.fail('BI_VisibleChannels', cAbort);
+    iScript.BASE_hwApply(lDevice);
+    check('Abbruch, übernommenes Gerät gibt es nicht mehr: Auswahl ist "Alles"', lDevice.values[key(cSelect)] === 0
+        && lDevice.values[key(cDevice)] === 4711 && lDevice.values[key(cResult)] === 'Abgebrochen, es wurde nichts geändert.');
+
     // text for a number
     lDevice = createDevice(iScript);
     lDevice.values[key(cSelect)] = 9495;

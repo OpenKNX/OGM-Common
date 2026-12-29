@@ -182,7 +182,7 @@ In dem Feld wird der Längengrad des Standortes eingegeben.
 
 Diese Seite gibt es nur, wenn die Applikation für mehrere Geräte gemacht ist. Hier wählt man das Gerät aus, das man verwendet. Danach zeigt die ETS nur noch die Module und Kanäle, die dieses Gerät hat.
 
-1. Unter **Gerätetyp** das Gerät auswählen. "Alles" bedeutet, dass kein bestimmtes Gerät ausgewählt ist: Alle Module und Kanäle sind verfügbar.
+1. Unter **Gerätetyp** das Gerät auswählen. "Alles" bedeutet, dass kein bestimmtes Gerät ausgewählt ist. Dann gelten die Voreinstellungen der Applikation.
 2. **Werte aus gewählter Hardware übernehmen** drücken. Erst dadurch ändern sich die Einstellungen, die Auswahl allein bewirkt nichts.
 
 Solange die Werte noch nicht übernommen sind, steht auf der Seite ein Hinweis und im Baum "Hardware (nicht übernommen)". Der Hinweis kann auch nach einem Update der Applikation erscheinen, wenn sich die Werte des Gerätes geändert haben. Dann einfach den Knopf noch einmal drücken.
