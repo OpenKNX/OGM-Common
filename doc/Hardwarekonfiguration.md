@@ -9,7 +9,7 @@ Kurze Begriffe: *OAM* ist eine OpenKNX-Applikation, *HW-Werte* sind Parameter, d
 
 ## Ausgangslage
 
-Eine OpenKNX-Applikation (OAM) läuft auf verschiedener Hardware, OAM-Shelly z. B. auf 28 Shellys. Die ETS zeigt heute die Obermenge aller
+Eine OpenKNX-Applikation (OAM) läuft auf verschiedener Hardware, OAM-Shelly z. B. auf 32 Shellys. Die ETS zeigt heute die Obermenge aller
 Parameter. Künftig wählt man die Hardware in der ETS aus oder liest sie vom Gerät, danach erscheinen nur noch passende Parameter. Das
 Verfahren ist für alle OAMs gleich. Ein Agent hilft den anderen Projektmitgliedern bei der Umstellung.
 
@@ -370,20 +370,20 @@ Der Producer orchestriert und setzt nur Daten ein. Vorbild ist die Modulliste (`
 
 ### Module
 
-- `op:hardwareDefault` an den Kanalzahlen von OFM-BinaryInput, OFM-ShutterControllerModule und OFM-StatusLED ergänzen, OFM-LedModule prüfen.
-- `op:hardwareDefault` am `<Channel>` von SWA, BI, BLE, SHC, PWR, SLED und LED. `knx-editor.xsd` muss das Attribut dort zulassen.
-- Defaults, die heute fest auf 0 stehen: Shelly setzt sie per `Shelly.assign.xml` auf 1. Entfällt die Datei, fehlten in „Alles“ Temperatur,
-  Frequenz usw. OFM-PowerSensor nutzt von den lokal vorhandenen OAMs nur Shelly, dort wird der Default von `HardwareHasFrequency` und `HardwareHasPowerFactor` direkt 1.
-  OFM-SwitchActuator nutzen auch andere OAMs, dort muss 0 bleiben. Damit nur Shelly 1 bekommt, brauchen `HardwareVariantCanMeasure` und
-  `HardwareVariantHasTemperature` je ein `op:config`, wie `%SWA_HasFrontControls%` es heute schon ist.
+- `op:hardwareDefault` an den Kanalzahlen von SWA, BI, BLE, SHC, PWR und SLED. OFM-LedModule hat keine, dort hängt nur das Modul selbst von der Hardware ab.
+- `op:hardwareDefault` am `<Channel>` von SWA, BI, BTN, BLE, SHC, PWR, SLED und LED. BTN gehört dazu, weil die Stecker mit Relais keine virtuellen Taster haben.
+- `%SWA_HasTemperature%`, `%SWA_CanMeasure%`, `%PWR_HasFrequency%` und `%PWR_HasPowerFactor%` legen die Defaults für „Alles“ je OAM fest.
+- **Producer vor 4.6.0 brechen an der Markierung am `<Channel>` ab** (mit 4.5.4 geprüft, 2026-12-30): „Invalid name character in 'op:hardwareDefault'“. Ein
+  Modul mit dieser Markierung darf erst nach `v1dev`, wenn der neue Producer veröffentlicht ist. Reihenfolge: Producer, OGM-Common, OFM, OAM.
+- In einem OAM ohne Build-JSON ändern die Markierungen nichts an der knxprod (mit OAM-Shelly geprüft).
 
 ### OAM-Shelly
 
-- `src/Shelly.build.json` für alle 28 Geräte. Werte aus `include/hardware.h`, `platformio.custom.ini` und den Bedingungen in `src/main.cpp`.
-- `src/Shelly.assign.xml` entfällt. Damit „Alles“ gleich bleibt, setzt `src/Shelly.conf.xml` die zwei neuen Werte von SWA auf 1 und
-  `%SHC_NumChannelsDefault%` auf 2, `%SWA_NumChannelsDefault%` = 1 entfällt. BI, SLED und PWR haben schon das Maximum als Default.
-- `include/hardware.h`: `DEVICE_HW_ID` wird `DEVICE_NO`. Alle Shellys kommen in die Device-Registry (Aufgabe des Entwicklers).
-- `scripts/Build-Release.ps1`: `Build-Hardware.ps1` statt der 28 Aufrufe, `Build-Libs.ps1` bleibt. `.gitignore`: `**/*.build.proposal.json`.
+- `src/Shelly.build.json` für alle 32 Geräte, seit 2026-12-29 auch vier Gen1-Geräte mit ESP8266 (`featureSet` `esp8266-ip`). Werte aus
+  `include/hardware.h`, `platformio.custom.ini` und den Bedingungen in `src/main.cpp`.
+- `src/Shelly.conf.xml` legt die Defaults für „Alles“ fest, es ist die größte Ausbaustufe aller Geräte.
+- `include/hardware.h`: `DEVICE_HW_ID` heißt jetzt `DEVICE_NO`. 22 Geräte fehlen noch in der Device-Registry (Aufgabe des Entwicklers).
+- `scripts/Build-Release.ps1`: `Build-Hardware.ps1` statt der 32 Aufrufe, `Build-Libs.ps1` bleibt. `.gitignore`: `**/*.build.proposal.json`.
 
 ### Agent
 
@@ -398,7 +398,7 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
    unten, bevor der große Aufwand beginnt. Getestet wird in der ETS von Hand.
 3. **Common und Producer:** Vorlagen und P1 bis P18, zuerst Lesen, Prüfen und Vorschlag, dann das Einsetzen, zuletzt Bilder und Texte.
 4. **Build und Firmware:** `Build-Hardware.ps1`, `prepare.py`, Abfrage der Geräte-ID.
-5. **OAM-Shelly** samt Modulen umstellen. Die Markierung `op:hardwareDefault` an `LOG_Gruendonnerstag` ist nur ein Test und fliegt dabei raus.
+5. **OAM-Shelly** samt Modulen umstellen. **Umgesetzt (2026-12-30)**, die Tests in der ETS und an echten Geräten stehen noch aus.
 6. **Agent** erstellen, sobald OAM-Shelly läuft und getestet ist, neben `OGM-Common/.claude/agents/openknx-channelselect.md`. Erste Probe ist
    OAM-Meter: baut `REG1-LAN-SEN-Multi` für LAN und WLAN und prüft damit auch `info`.
 
