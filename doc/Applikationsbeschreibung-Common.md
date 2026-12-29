@@ -190,7 +190,7 @@ Am schnellsten geht es mit dem Knopf **Vom Gerät lesen**. Die ETS fragt das ang
 
 Klappt das Lesen nicht, steht der Grund unter **Letztes Ergebnis**, und nichts ändert sich.
 
-In einer älteren ETS6 (vor 6.1.1) kann es sein, dass der Knopf nur den **Gerätetyp** einstellt, wenn Gruppenadressen mit wegfallenden Kommunikationsobjekten verknüpft sind. Man sieht dann den Hinweis, dass die Werte noch nicht übernommen sind. In diesem Fall **Werte aus gewählter Hardware übernehmen** drücken.
+Sind Gruppenadressen mit Kommunikationsobjekten verknüpft, die das gelesene Gerät nicht hat, stellt der Knopf in der ETS6 nur den **Gerätetyp** ein. Man sieht dann den Hinweis, dass die Werte noch nicht übernommen sind. In diesem Fall **Werte aus gewählter Hardware übernehmen** drücken, dabei fragt die ETS nach, bevor sie die Gruppenadressen entfernt.
 
 Man kann das Gerät auch von Hand auswählen:
 

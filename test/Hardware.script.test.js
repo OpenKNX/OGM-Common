@@ -334,7 +334,7 @@ function testRead(iSource) {
             && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100 && !lRun.script.sLog.length);
     }
 
-    // without withUndo ETS6 does not ask during an online action, unlinking the group addresses fails. Then just the dropdown changes,
+    // ETS6 locks the device during an online action, unlinking the group addresses fails. Then just the dropdown changes,
     // so the page shows its hint, and the other button takes over the values, there ETS is able to ask
     const cUnlink = "The operation 'Unlink '13.0.39 Shelly: 37: Temperatur' ...";
     const cPending = 'Shelly 2PM Gen3 erkannt. Bitte noch „Werte aus gewählter Hardware übernehmen“ drücken, '
