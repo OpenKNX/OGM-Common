@@ -897,7 +897,8 @@
         <Baggage TargetPath="" Name="Help_de_Hardware.zip" Id="%FILE-HELP-de%" op:hardwareConfig="true">
           <FileInfo TimeInfo="%DATETIME%" />
         </Baggage>
-        <Baggage TargetPath="" Name="hardware-unknown.png" Id="%FILE-hwunknown%" op:hardwareConfig="true">
+        <!-- no hyphen in the name: next to the folder Hardware, ETS and OpenKNXproducer would sort it differently and the signature is invalid -->
+        <Baggage TargetPath="" Name="HwUnknown.png" Id="%FILE-hwunknown%" op:hardwareConfig="true">
           <FileInfo TimeInfo="%DATETIME%" />
         </Baggage>
         <Baggage TargetPath="" Name="Icons.zip" Id="%FILE-ICONS%">
