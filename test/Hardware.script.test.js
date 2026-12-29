@@ -230,7 +230,7 @@ function testRead(iSource) {
         lScript.BASE_hwApply(lDevice);
         lDevice.values[key(cSelect)] = cDropdownBefore;
         lDevice.log.length = 0;
-        if (iOptions.fail) lDevice.fail(iOptions.fail, cAbort);
+        if (iOptions.fail) lDevice.fail(iOptions.fail, iOptions.message || cAbort, iOptions.always);
         const lCalls = [], lProgress = [];
         const call = iName => {
             lDevice.log.push(iName);
@@ -310,6 +310,28 @@ function testRead(iSource) {
         check(`Lesen, Abbruch bei ${lName}: ${cAborted}`, !lRun.thrown && lRun.dropdown === cDropdownBefore && lRun.result === cAborted
             && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100);
     }
+
+    // ETS6 does not ask during an online action, unlinking the group addresses fails. Then just the dropdown changes,
+    // so the page shows its hint, and the other button takes over the values, there ETS is able to ask
+    const cUnlink = "The operation 'Unlink '13.0.39 Shelly: 37: Temperatur' ...";
+    const cPending = 'Shelly 2PM Gen3 erkannt. Bitte noch „Werte aus gewählter Hardware übernehmen“ drücken, '
+        + 'nur dort kann die ETS nach verknüpften Gruppenadressen fragen.';
+    for (const lName of ['SWA_VisibleChannels', cSelect, cDevice]) {
+        const lRun = read([0, 1, 0x25, 0x10, 0, 0], { fail: lName, message: cUnlink });
+        check(`Lesen, Fehler bei ${lName}: Gerät gewählt, nichts übernommen`, !lRun.thrown && lRun.dropdown === 9488 && lRun.result === cPending
+            && lRun.changed.sort().join() === [key(cSelect), key(cResult)].sort().join() && connection(lRun) && percent(lRun) === 100);
+        lRun.script.BASE_hwApply(lRun.device);
+        check(`Lesen, Fehler bei ${lName}, danach Übernehmen`, lRun.device.values['SWA_VisibleChannels:1'] === 2 && lRun.device.values[key(cDevice)] === 9488
+            && lRun.device.values[key(cState)] === 1029441735 && /^Shelly 2PM Gen3 übernommen, \d+ Werte geändert\.$/.test(lRun.device.values[key(cResult)]));
+    }
+    // the user answers "no" there: back to the device whose values are applied
+    const lNo = read([0, 1, 0x25, 0x10, 0, 0], { fail: 'SWA_VisibleChannels', message: cUnlink });
+    lNo.device.fail('SWA_VisibleChannels', cAbort);
+    lNo.script.BASE_hwApply(lNo.device);
+    check('Lesen mit Fehler, danach Übernehmen mit "Nein"', lNo.device.values[key(cSelect)] === cApplied && lNo.device.values[key(cDevice)] === cApplied
+        && lNo.device.values['SWA_VisibleChannels:1'] === 1 && lNo.device.values[key(cResult)] === cAborted);
+    const lLocked = read([0, 1, 0x25, 0x10, 0, 0], { fail: 'SWA_VisibleChannels', message: 'gesperrt', always: true });
+    check('Lesen, Zurückschreiben scheitert: Fehler geht an die ETS', lLocked.thrown === 'gesperrt');
 }
 
 // ParameterCalculation of the url

@@ -190,6 +190,8 @@ Am schnellsten geht es mit dem Knopf **Vom Gerät lesen**. Die ETS fragt das ang
 
 Klappt das Lesen nicht, steht der Grund unter **Letztes Ergebnis**, und nichts ändert sich.
 
+Sind Gruppenadressen mit Kommunikationsobjekten verknüpft, die das gelesene Gerät nicht hat, stellt der Knopf in der ETS6 nur den **Gerätetyp** ein. Man sieht dann den Hinweis, dass die Werte noch nicht übernommen sind. In diesem Fall **Werte aus gewählter Hardware übernehmen** drücken, dabei fragt die ETS nach, bevor sie die Gruppenadressen entfernt.
+
 Man kann das Gerät auch von Hand auswählen:
 
 1. Unter **Gerätetyp** das Gerät auswählen. "Alles" bedeutet, dass kein bestimmtes Gerät ausgewählt ist. Dann gelten die Voreinstellungen der Applikation.
@@ -200,7 +202,7 @@ Solange die Werte noch nicht übernommen sind, steht auf der Seite ein Hinweis u
 **Wichtig:**
 
 * Beide Knöpfe überschreiben alle Werte, die von der Hardware abhängen, auch wenn man sie selbst geändert hat. Dazu gehören z.B. die Anzahl der Kanäle oder die Häkchen auf der Seite "Module". Andere Einstellungen ändern sie nicht.
-* Hat das Gerät weniger Module oder Kanäle, verschwinden deren Kommunikationsobjekte. Die ETS entfernt dann auch die Gruppenadressen, die damit verknüpft sind. Die ETS6 fragt vorher nach. Antwortet man mit "Nein", bleibt alles wie vorher, auch der Gerätetyp. Die ETS5 fragt nicht.
+* Hat das Gerät weniger Module oder Kanäle, verschwinden deren Kommunikationsobjekte. Die ETS entfernt dann auch die Gruppenadressen, die damit verknüpft sind. Die ETS6 fragt vorher nach. Antwortet man mit "Nein", ändert sich nichts, und der Gerätetyp steht wieder auf dem zuletzt übernommenen Gerät. Die ETS5 fragt nicht.
 * Bei der Auswahl von Hand prüft die ETS nicht, ob sie zum angeschlossenen Gerät passt.
 
 **Letztes Ergebnis** zeigt, ob das Übernehmen oder Lesen geklappt hat und wie viele Werte sich geändert haben.
