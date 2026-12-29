@@ -155,6 +155,12 @@ KNX parameters come through macros from `knxprod.h` (e.g. `ParamBASE_*`,
 `KoBASE_*`). Defined in `src/Common.share.xml` (see also
 `src/Common.Router.share.xml`, `src/InfoLed.part.xml`).
 
+**ETS behaviour:** [doc/ETS-Wissen.md](doc/ETS-Wissen.md) (German) collects
+what the ETS really does and its help does not tell: layout, parameters,
+scripts, updates, signature. It applies to all OpenKNX projects. **Read it
+before changing any ETS XML (`*.share.xml`, `*.templ.xml`, ...) or ETS script
+(`*.script.js`)**, and add new findings there, including the evidence.
+
 **Mandatory** (otherwise the build fails, or the application is
 non-functional): `MAIN_OpenKnxId`, `MAIN_ApplicationNumber`,
 `MAIN_ApplicationVersion`.
@@ -284,6 +290,7 @@ depth as the first module using it.
 - [README_LED.md](README_LED.md) — LED subsystem
 - [doc/Applikationsbeschreibung-Common.md](doc/Applikationsbeschreibung-Common.md) — full KNX application documentation
 - [doc/Build-and-release-environment.md](doc/Build-and-release-environment.md), [doc/Update-ETS-Application.md](doc/Update-ETS-Application.md)
+- [doc/ETS-Wissen.md](doc/ETS-Wissen.md) — how the ETS behaves, for all OpenKNX projects
 - [CHANGELOG.md](CHANGELOG.md) — version history
 
 ## Documentation Maintenance
@@ -295,6 +302,7 @@ pass:
 |-------------|----------------|
 | Public API / new function | `README.md` |
 | KNX parameters, compile defines | `README.md` + `doc/Applikationsbeschreibung-Common.md` |
+| New finding about the ETS | `doc/ETS-Wissen.md` |
 | Bugfix (no API change) | No README update needed |
 
 Rules:
