@@ -132,7 +132,7 @@ namespace OpenKNX
         void collectHeapStats();
         void collectStackStats();
         uint freeMemoryMin();
-#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_ESP32)
+#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_ESP32) || defined(ARDUINO_ARCH_ESP8266)
         int freeStackMin();
     #ifdef OPENKNX_DUALCORE
         int freeStackMin1();

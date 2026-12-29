@@ -712,6 +712,10 @@ namespace OpenKNX
         openknx.logger.logWithPrefixAndValues("Free stack size", "Loop0: %i bytes", openknx.common.freeStackMin());
     #endif
 #endif
+#ifdef ARDUINO_ARCH_ESP8266
+        openknx.logger.logWithPrefixAndValues("Largest free block", "%i bytes", ESP.getMaxFreeBlockSize());
+        openknx.logger.logWithPrefixAndValues("Free stack size", "Loop0: %i bytes", openknx.common.freeStackMin());
+#endif
 #ifdef ARDUINO_ARCH_RP2040
 
     #ifdef OPENKNX_DUALCORE

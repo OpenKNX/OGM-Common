@@ -31,7 +31,37 @@ ParamBASE_HeartbeatDelayTimeMS
 | RP2040 | the **reference platform** with full support (including dual core support)                                                                                                 |
 | RP2350 | based on RP2040                                                                                                                                                            |
 | ESP32  | alternative platform, especially for network devices                                                                                                                       |
+| ESP8266 | ***experimental***, KNX IP only, see [ESP8266](#esp8266)                                                                                                                  |
 | SAMD21 | ***deprecated*** and not actively maintained anymore. Implementation is still included, but there is no guarantee this architecture is still supported in current release. |
+
+### ESP8266
+
+Experimental and only for KNX IP devices with at least 2 MB flash (e.g. Shelly Gen1). It needs a knx stack whose ESP8266 platform builds (`v1dev`).
+
+```ini
+[platformio]
+extra_configs =
+  lib/OGM-Common/platformio.base.ini
+  lib/OGM-Common/platformio.esp8266.ini
+
+[env:release_MyDevice]
+extends = ESP8266_releases
+build_flags =
+  ${ESP8266_releases.build_flags}
+  ${KNX_IP.build_flags}
+```
+
+- **Flash:** Only the first MB is mapped into the address space. The firmware (up to `0xEC000`), the knx data (32 KB) and the module data (4 KB) are in it. Both data areas are read directly, there is no copy in the RAM.
+- **Constants:** The Arduino core places all constants in the RAM. `scripts/pio/esp8266_rodata_to_flash.py` moves those of the application and its libraries to the flash (about 17 KB). Every access which is not an aligned 32 bit read is done by the exception handler of the core (`NON32XFER_HANDLER`) and takes a few microseconds. Constants used in interrupts have to stay in the RAM.
+- **Interrupts:** Callbacks of `openknx.gpio.attachInterrupt()` do not run in the interrupt but with the next `loop()` or `yield()`, because the flash is not readable while it is written. Short pulses can be merged.
+- **Timer:** `openknx.timerInterrupt` uses a software timer of the SDK. It only runs when `loop()` returns or yields (`delay()`, `yield()`), a blocking loop also stops the LEDs.
+- **Stack:** `loop()` has 6 KB (`CONT_STACKSIZE`) in its own RAM. The 4 KB of the Arduino core are too small, an access by the ETS needs up to 4144 bytes. The console command `mem` shows the smallest free stack and the largest free heap block.
+- **Compiler:** Keep `-fno-optimize-sibling-calls` in the build flags. Without it GCC 10.3 can create wrong tail calls, which end in a reset by the hardware watchdog.
+- **Log:** `OPENKNX_LOGGER_DEVICE` can be set by the application, otherwise it is `SERIAL_DEBUG`.
+- **Watchdog:** The watchdogs of the SDK are always active. `OPENKNX_WATCHDOG` (set in `ESP8266_releases`) additionally restarts the device if the OpenKNX loop does not run for `OPENKNX_WATCHDOG_MAX_PERIOD`. The restart counters are kept in 8 bytes of the RTC user memory (`OPENKNX_WATCHDOG_RTC_OFFSET`, default block 32).
+- **LittleFS:** Off by default. `-D OPENKNX_LITTLE_FS=true` enables it, the linker script has to define the area (`_FS_start`, `_FS_end`, `_FS_page`, `_FS_block`). It may be behind the first MB, but not in the knx or module data. Without an area the start ends with a fatal error.
+- **Release build:** Use the binary format `esp8266-ip` for `Build-Step.ps1` (upload via USB, no OTA). The upload script writes the firmware to address 0. If the application uses a linker script with another flash layout, e.g. for a loader, it has to remove the script from the release.
+- **Not available:** TP devices, serial LEDs and dual core.
 
 ## Configuration
 
@@ -76,7 +106,7 @@ To configure the Hardware-Setup use the following defines in hardware.h
 | OPENKNX_TIME_DIGAGNOSTIC           |             |       | Enable time diagnostic console commands. Will be automatically defined if OPENKNX_DEBUG is defined.                                                                                        |
 | OPENKNX_TIME_TESTCOMMAND           |             |       | Enable time text command to check the behavior of the posix time calculation functions                                                                                                     |
 | OPENKNX_TIME_CLOCK                 | arch depen. |       | Specifies the used time class. The default for SAMD21 is OpenKNX::Time::TimeClockMillis, for all other architectures  OpenKNX::Time::TimeClockSystem                                       |
-| OPENKNX_LITTLE_FS                  | arch depen. |       | If true, LittleFS will be enabled. Default true for RP2040 and ESP32.                                                                                                                      |
+| OPENKNX_LITTLE_FS                  | arch depen. |       | If true, LittleFS will be enabled. Default true for RP2040 and ESP32, false for ESP8266 (see above).                                                                                       |
 | OPENKNX_OVERRIDE_MASK_VERSION      |             |       | defines a mask version which will be returned regardless of the MASK_VERSION used for the build. Set this define if the used mask version does not match the media type.                   |
 | OPENKNX_RTT                        |             |       | Enable RTT Mode (Disable USB Serial output) + Increase BUFFER_SIZE_UP to 10240!                                                                                                            |
 | BUFFER_SIZE_UP                     |        1024 | Bytes | Using by Segger RTT                                                                                                                                                                        |

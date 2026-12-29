@@ -36,6 +36,7 @@
 #                       rp2350-tp (new)    - RP2350 with KNX
 #                       rp2350-tpip (new)  - RP2350 with KNX and OTA
 #                       rp2350-iptp (new)  - RP2350 with KNX and OTA
+#                       esp8266-ip (new)   - ESP8266, upload via USB only (no OTA)
 # <product-name>    (optional) is the name of the product. If not provided, the firmware name without
 #                   the "firmware-" prefix will be used (for "[auto]" see <firmware-name>).
 # <project-dir>     is the directory path of the project.
@@ -122,6 +123,11 @@ if ($featureSet -eq "bin") {
   $withTP = $true;
 } elseif ($featureSet -eq "uf2" -or $featureSet -eq "rp2040-tp" -or $featureSet -eq "rp2350-tp") {
   $withIP = $false;
+} elseif ($featureSet -eq "esp8266-ip") {
+  $binaryFormat = "bin"
+  $processor = "ESP8266"
+  $withIP = $false; # no OTA
+  $withTP = $false;
 } else {
   Write-Host "ERROR: Wrong featureset $featureSet in Build-Step!"
   exit 1
@@ -275,7 +281,7 @@ $releaseTarget = "$CopyItem_Target_Data/content.xml"
 if (Test-Path -Path $releaseTarget -PathType Leaf) {
   # Add entry to content.xml. If entry already exists, do nothing. If not, add it. If file does not exist, create it.
   $XMLContent = "         <Product Name=""$productName"" Firmware=""../Firmware/$CopyItem_Target_Device/$CopyItem_Target_Name"" Processor=""$processor"" />"
-  $lineExists = Select-String -Path $fileName -Pattern $XMLContent -Quiet
+  $lineExists = Select-String -Path $releaseTarget -SimpleMatch $XMLContent -Quiet
   if (-not $lineExists) { Add-Content -Path $releaseTarget -Value $XMLContent }
   & $PSScriptRoot/Build-ReleaseJson.ps1 AddProduct -PioEnv $pioEnv -ProductName $displayName -Processor $processor -FeatureSet $featureSet -FirmwareDir "Firmware/$CopyItem_Target_Device" -FirmwareName $CopyItem_Target_Name -OtaName "$firmwareName.$OTAbinaryFormat" -WithIP:$withIP -WithTP:$withTP -AutoWarning $autoWarning -FixedName:$FixedName -ProjectDir $ProjectDir
 }

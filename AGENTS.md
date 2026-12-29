@@ -32,6 +32,7 @@ or more OFMs (OpenKNX Function Modules).
 | **RP2040** | Reference platform, fully supported, dual-core via `OPENKNX_DUALCORE` |
 | **RP2350** | Runs through the RP2040/arduino-pico toolchain branch; its own PSRAM via `RP2350_PSRAM_CS`, but no dedicated `ARDUINO_ARCH_RP2350` — arduino-pico compiles RP2350 under `ARDUINO_ARCH_RP2040` |
 | **ESP32** | Fully supported (no longer experimental), PSRAM via `BOARD_HAS_PSRAM`, dual-core also supported (not just RP2040) |
+| **ESP8266** | Experimental, KNX IP only, `platformio.esp8266.ini`; constants in flash via `scripts/pio/esp8266_rodata_to_flash.py`, small RAM and 6 KB loop stack (see README) |
 | **SAMD21** | Deprecated, code paths still exist (`#ifdef ARDUINO_ARCH_SAMD`) but probably no longer work reliably — no new hardware, not actively maintained |
 
 - Platform switches in code: `#ifdef ARDUINO_ARCH_ESP32` /

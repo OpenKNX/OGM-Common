@@ -100,7 +100,7 @@ namespace OpenKNX
     void Hardware::initFilesystem()
     {
 
-    #if defined(ARDUINO_ARCH_RP2040)
+    #if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_ESP8266)
         // normal
         LittleFSConfig cfg;
         // Default is already auto format

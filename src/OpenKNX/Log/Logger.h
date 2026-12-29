@@ -13,7 +13,9 @@
     #include <RTTStream.h>
     #define OPENKNX_LOGGER_DEVICE openknx.logger.rtt
 #else
-    #ifdef SERIAL_DEBUG
+    #if defined(ARDUINO_ARCH_ESP8266) && defined(OPENKNX_LOGGER_DEVICE)
+    // ESP8266: the application may set its own device (e.g. a small ring buffer in front of Serial)
+    #elif defined(SERIAL_DEBUG)
         #define OPENKNX_LOGGER_DEVICE SERIAL_DEBUG
     #endif
 #endif

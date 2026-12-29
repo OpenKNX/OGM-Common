@@ -1,6 +1,9 @@
 #include "OpenKNX/Common.h"
 #include "OpenKNX/Facade.h"
 #include "OpenKNX/Stat/RuntimeStat.h"
+#ifdef ARDUINO_ARCH_ESP8266
+    #include <coredecls.h>
+#endif
 #ifdef ARDUINO_ARCH_RP2040
     #include <USB.h>
     #include <device/usbd.h>
@@ -53,6 +56,12 @@ namespace OpenKNX
 
     void Common::init(uint8_t firmwareRevision)
     {
+#ifdef ARDUINO_ARCH_ESP8266
+        // Only has an effect at link time: the stack of loop() gets its own RAM (CONT_STACKSIZE). By default it is
+        // part of the 4 KB system stack, a bigger one would take the memory away from the SDK.
+        disable_extra4k_at_link_time();
+#endif
+
 #ifndef OPENKNX_DEBUGGER
     #ifdef ARDUINO_ARCH_RP2040
         USB.disconnect();
@@ -148,6 +157,9 @@ namespace OpenKNX
         openknx.gpio.pinMode(PROG_BUTTON_PIN, PROG_BUTTON_PIN_MODE);
         while (!openknx.gpio.digitalRead(PROG_BUTTON_PIN))
         {
+    #ifdef ARDUINO_ARCH_ESP8266
+            delay(1); // yield to the SDK: software watchdog and timer of the leds
+    #endif
             if (millis() >= OPENKNX_RECOVERY_TIME)
             {
                 if (!erase)
@@ -882,6 +894,13 @@ namespace OpenKNX
     {
         return _freeMemoryMin;
     }
+
+#ifdef ARDUINO_ARCH_ESP8266
+    int Common::freeStackMin()
+    {
+        return ESP.getFreeContStack(); // low water mark, kept by the core
+    }
+#endif
 
 #if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_ESP32)
     int Common::freeStackMin()
