@@ -11,7 +11,7 @@
 * Feature (ETS): Button "Vom Gerät lesen" on the hardware page: asks the device for its hardware and applies the values. The device needs the physical address entered in the project and a current firmware, it does not have to be programmed with the application
 * Feature: Function property `158/4` returns `DEVICE_NO` and a check number of `info` of the build JSON. `prepare.py` passes the check number to OGM-Common as `OPENKNX_HARDWARE_INFO` and writes `info` to `openknx-build.json`
 * Feature: `Build-Hardware.ps1` builds the firmwares of all devices of `src/<OAM>.build.json` and checks `DEVICE_ID`, `DEVICE_NO` and `info` of each firmware, `Build-ReleaseJson.ps1 Check` also reports fixed names in the build JSON (see `doc/Build-and-release-environment.md`)
-* Update: Increase minimum OpenKNXproducer version to 4.6.0 (from 4.3.5 in Common.share.xml)
+* Update: Increase minimum OpenKNXproducer version to 4.6.1 (from 4.3.5 in Common.share.xml)
   * Resulting changes:
     * Disable ReadOnInitFlag for KOs
     * Small HOTFIX: DPT 251.600 (RGBW) check was incorrect (expected 4 Bytes, correct are 6 Bytes).

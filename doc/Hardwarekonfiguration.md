@@ -340,7 +340,7 @@ aus dieser Datei mit dem Eintrag. Passt die Firmware nicht zum JSON, bricht der 
 
 ### OpenKNXproducer
 
-Die Änderungen erscheinen als 4.6.x, OGM-Common fordert dann mindestens 4.6.0.
+Die Änderungen erscheinen als 4.6.x, OGM-Common fordert dann mindestens 4.6.1.
 
 Der Producer orchestriert und setzt nur Daten ein. Vorbild ist die Modulliste (`ModuleListTemplate` und `mScriptModuleIdPrefix` in
 `ExtendedEtsSupport.cs`), für Bilder `ProcessBaggage` in `ProcessInclude.cs`.
