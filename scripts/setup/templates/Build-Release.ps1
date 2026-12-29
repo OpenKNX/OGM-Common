@@ -34,6 +34,12 @@ if (!$?) { exit 1 }
 # the following build steps are project specific and must be adopted accordingly
 # see comment in Build-Step.ps1 for argument description
 
+# Projects with src/<sourceName>.build.json build the firmwares of all its devices with one call
+# instead of the calls of Build-Step.ps1 below, see doc/Build-and-release-environment.md in OGM-Common.
+# The check of the result is required: release/ contains the firmwares built before an error.
+# lib/OGM-Common/scripts/setup/reusable/Build-Hardware.ps1 $args[0]
+# if (!$?) { exit 1 }
+
 # Example call, the following 2 lines might be there multiple times for each firmware which should be built
 # ../OGM-Common/scripts/setup/reusable/Build-Step.ps1 release_RP2040 firmware uf2
 # if (!$?) { exit 1 }

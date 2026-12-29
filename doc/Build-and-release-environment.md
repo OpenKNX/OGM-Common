@@ -298,6 +298,48 @@ Ist ein von `[auto]` abweichender Name beabsichtigt, unterdrückt `-FixedName` (
 
 Das gilt nur für diese Firmware und auch für `[auto]` mit eigenem `productName`. Die Namen ändern sich dadurch nicht, alle anderen Meldungen erscheinen weiterhin.
 
+#### **Build-Hardware.ps1**
+
+Beschreibt ein Projekt seine Geräte in `src/<sourceName>.build.json` (siehe [Hardwarekonfiguration](Hardwarekonfiguration.md)), baut dieses Skript mit einem Aufruf alle Firmwares. Es ersetzt die einzelnen Aufrufe von `Build-Step.ps1` in `scripts/Build-Release.ps1`:
+
+    lib/OGM-Common/scripts/setup/reusable/Build-Hardware.ps1 $args[0]
+    if (!$?) { exit 1 }
+
+Der Parameter ist derselbe wie bei `Build-Release-Preprocess.ps1`, also die Build-Art (`Release`, `Big`, ...). Ohne ihn ist es `Beta`. `<sourceName>` kommt aus `scripts/OpenKNX-Build-Settings.ps1`.
+
+Für jeden Eintrag, in der Reihenfolge des JSON, ruft es `Build-Step.ps1` auf:
+
+| Feld in `build` | Wirkung |
+| --- | --- |
+| `pioEnv`, `featureSet` | Pflicht, werden unverändert weitergegeben |
+| `productName` | wird unverändert weitergegeben |
+| `firmwareName` | fehlt er oder ist er `[auto]`: `[auto]`, bei einem Eintrag mit `info` `[auto]_<info>`; sonst unverändert |
+| `fixedName` | `true`: `-FixedName` |
+| `debugFor` | enthält die Build-Art: `-DebugBuild` |
+| `onlyFor` | enthält die Build-Art nicht: Der Eintrag wird ausgelassen |
+
+Bei `debugFor` und `onlyFor` spielt Groß- und Kleinschreibung keine Rolle.
+
+Nach jedem Build vergleicht das Skript `DEVICE_ID`, `DEVICE_NO` und `info` der Firmware (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt) mit dem Eintrag. Stimmen sie nicht überein, fände die ETS das Gerät später nicht. Fehlt einem Eintrag `id` oder `no`, kommt das Feld aus `lib/OGM-HardwareConfig/devices`.
+
+Beim ersten Problem endet das Skript mit Exit-Code 1: Das JSON fehlt oder ist nicht lesbar, für die Build-Art bleibt kein Gerät übrig, ein Eintrag ist unvollständig oder in der Device-Registry nicht zu finden, ein `firmwareName` mit `[auto]` hat nicht die Form `[auto]` oder `[auto]_<info>`, ein Build scheitert oder die Firmware passt nicht zum Eintrag. Fehler im JSON selbst werden vor dem ersten Build gemeldet.
+
+> Die Zeile `if (!$?) { exit 1 }` nach dem Aufruf ist nötig. In `release/` liegen schon die Firmwares, die vor einem Abbruch gebaut wurden. Ohne die Zeile entstünde daraus ein Release, das vollständig aussieht.
+
+Ein `scripts/Build-Release.ps1` sieht damit so aus:
+
+    # execute generic pre-build steps
+    lib/OGM-Common/scripts/setup/reusable/Build-Release-Preprocess.ps1 $args[0]
+    if (!$?) { exit 1 }
+
+    # build the firmwares of all devices of src/<sourceName>.build.json
+    lib/OGM-Common/scripts/setup/reusable/Build-Hardware.ps1 $args[0]
+    if (!$?) { exit 1 }
+
+    # execute generic post-build steps
+    lib/OGM-Common/scripts/setup/reusable/Build-Release-Postprocess.ps1 $args[0]
+    if (!$?) { exit 1 }
+
 #### **Build-ReleaseJson.ps1**
 
 Schreibt beim Release-Build `release/data/openknx-release.json`, eine maschinenlesbare Beschreibung des Releases neben der `content.xml`. Aufgerufen von den drei vorigen Skripten.
@@ -305,7 +347,7 @@ Schreibt beim Release-Build `release/data/openknx-release.json`, eine maschinenl
 Inhalt:
 
 - aus `op:ETS`: Applikations-ID, Typ (`release` oder `dev`), `buildSuffixText` (nur wenn nicht leer), Beta-Kennzeichen; dazu Version und Build-Zeitpunkt
-- `firmwares`: je Binary `DEVICE_ID`, `DEVICE_NAME` und `DEVICE_NO` (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt), Prozessor, Feature-Set, Upload-Wege, Pfade
+- `firmwares`: je Binary `DEVICE_ID`, `DEVICE_NAME` und `DEVICE_NO` (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt), Prozessor, Feature-Set, Upload-Wege, Pfade. Die Datei `openknx-build.json` enthält außerdem `info`, wenn das Build-JSON für das Env eines nennt. Es dient dem Vergleich in [Build-Hardware.ps1](#build-hardwareps1) und steht nicht in `openknx-release.json`
 - `application`: der Eintrag der Applikation aus `lib/OGM-HardwareConfig/applications/` (mit `repo`, ohne Varianten); der Typ kommt aus deren Variante mit der Applikations-ID des Builds. Ohne Eintrag stehen dort `productName` aus `op:ETS` und der Typ aus `BuildSuffix` (Endung `-Dev` = `dev`)
 
 Binary-Namen (`firmwareName` beim Aufruf von `Build-Step.ps1`): empfohlen ist `[auto]` oder `[auto]_<info>`, siehe [Build-Step.ps1](#build-stepps1). Feste Namen, auch die nach der früheren Konvention `<name>_<deviceId>[_<info>]`, funktionieren weiter. Weichen sie von dem ab, was `[auto]` ergibt, meldet der Release-Build eine Warnung mit den erwarteten Namen. So lassen sich Projekte schrittweise umstellen.
@@ -332,6 +374,7 @@ Prüflauf ohne Build, z. B. vor einem Release:
 
 - prüft alle XML-Dateien in `src/` mit `op:ETS` (mit `-EtsXml src/<Datei>.xml` nur diese); die Applikations-ID kommt aus `OpenKnxId` und `ApplicationNumber`
 - meldet für jeden Aufruf von `Build-Step.ps1` in `scripts/Build-Release.ps1` eine Warnung mit Zeilennummer, wenn er einen festen Namen (oder `[auto]` mit eigenem `productName`) und kein `-FixedName` hat. So ist schon vor dem Build sichtbar, was noch auf `[auto]` umzustellen ist. Auskommentierte Aufrufe zählen nicht. Steht der Name in einer Variablen, erscheint nur ein Hinweis, dass er nicht geprüft wurde
+- ruft `scripts/Build-Release.ps1` `Build-Hardware.ps1` auf, gilt dasselbe für alle Einträge in `src/*.build.json`, unabhängig von `onlyFor`. Die Meldung nennt statt der Zeile das Gerät und statt `-FixedName` das Feld `fixedName`
 - schreibt nichts; am Ende steht die Zahl der Meldungen
 - `DEVICE_ID` und `DEVICE_NAME` prüft nur der Release-Build, sie stehen erst nach dem Build fest. Deshalb nennt auch erst er die erwarteten Namen
 
@@ -345,7 +388,7 @@ Alle Dateien müssen in das scripts-Verzeichnis im Projekt kopiert werden.
 
 #### **Build-Release.ps1**
 
-In dieser Datei werden alle zu bauenden Hardwareversionen aufgelistet. Beispiele sind in der Datei als Kommentar enthalten.
+In dieser Datei werden alle zu bauenden Hardwareversionen aufgelistet. Beispiele sind in der Datei als Kommentar enthalten. Projekte mit Build-JSON rufen stattdessen [Build-Hardware.ps1](#build-hardwareps1) auf.
 
 #### **Upload-Firmware-*xxxx***.ps1
 

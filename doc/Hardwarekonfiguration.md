@@ -1,7 +1,8 @@
 # **Hardwarekonfiguration für OpenKNX-Geräte**
 
-> **Status:** Die Hardware-Seite in OGM-Common und der OpenKNXproducer sind umgesetzt (Schritte 1 bis 3 im [Vorgehen](#vorgehen)). „Vom Gerät
-> lesen“, der Build je Eintrag und die Umstellung der OAMs folgen ab Schritt 4. Die Tests in der ETS können einzelne Punkte noch ändern.
+> **Status:** Die Hardware-Seite in OGM-Common samt „Vom Gerät lesen“, der OpenKNXproducer, der Build je Eintrag und die Antwort der Firmware sind
+> umgesetzt (Schritte 1 bis 4 im [Vorgehen](#vorgehen)). Die Umstellung der OAMs und der Agent folgen. Die Tests in der ETS und am Gerät können
+> einzelne Punkte noch ändern.
 
 Kurze Begriffe: *OAM* ist eine OpenKNX-Applikation, *HW-Werte* sind Parameter, die von der Hardware abhängen (z. B. die Zahl der Relais),
 *Device-Registry* sind die Gerätedateien in `OGM-HardwareConfig/devices`.
@@ -27,8 +28,8 @@ src/Shelly.build.json (pflegt der Entwickler)          Device-Registry (Name, Nu
         |                                                        |
         +--> OpenKNXproducer: prüft, setzt Daten in die Vorlagen aus OGM-Common ein --> knxprod
         |                     schreibt src/Shelly.build.proposal.json (Vorschlag)
-        +--> Build-Skript:    baut die Firmware je Eintrag
-        +--> prepare.py:      gibt der Firmware ihr "info" mit --> Antwort auf "Vom Gerät lesen"
+        +--> Build-Hardware.ps1: baut die Firmware je Eintrag
+        +--> prepare.py:         gibt der Firmware die Prüfzahl ihres "info" mit --> Antwort auf "Vom Gerät lesen"
 ```
 
 ## Das JSON
@@ -149,13 +150,13 @@ Sonderfälle: mehrere Firmwares für ein Gerät, Angabe nur mit Nummer, nicht re
 | Feld | Bedeutung |
 |---|---|
 | `id`, `no` | `DEVICE_ID` und `DEVICE_NO`, eines von beiden genügt. Der Producer sucht das Gerät damit in `OGM-HardwareConfig/devices/`. Stehen beide da, müssen sie zusammenpassen |
-| `info` | Nur bei mehreren Firmwares für ein Gerät, Zeichen `A-Z a-z 0-9 -`. Erscheint im Dropdown als „… (WIFI)“, das Build-Skript macht daraus `[auto]_WIFI` |
+| `info` | Nur bei mehreren Firmwares für ein Gerät, Zeichen `A-Z a-z 0-9 -`. Erscheint im Dropdown als „… (WIFI)“, `Build-Hardware.ps1` macht daraus `[auto]_WIFI` |
 | `name` | Nur für Geräte, die nicht in der Registry stehen, höchstens 100 Zeichen. Sie brauchen `id`, `no` und `name`. Steht das Gerät in der Registry, gilt deren Name |
 | `image` | Optional, Pfad relativ zum JSON, PNG oder JPEG, höchstens 500 px breit |
 | `text` | Optional, Infotext für zwei Textelemente zu je 255 Zeichen. Der Producer teilt ihn an einem Zeilenumbruch oder Leerzeichen. Leerzeichen und Zeilenumbrüche an der Teilung und am Ende entfallen |
 | `url` | Optional, Link zu weiteren Informationen, höchstens 255 Zeichen. Ersetzt den QR-Code |
-| `build` | Pflicht. Parameter von `Build-Step.ps1`: `pioEnv`, `featureSet`, optional `firmwareName` (sonst `[auto]`), `productName`, `fixedName` |
-| `build.onlyFor` | Optional: nur für diese Build-Arten bauen, einzeln oder als Array. Namen wie beim Aufruf des Build-Skripts, z. B. `Beta`, `Release`, `Big`, `Testers`. Fehlt das Feld, gilt der Eintrag für alle. Die `hwConfig` prüft der Producer nur beim Lauf für diese Build-Arten: Einen Fehler in einem Eintrag für `Big` meldet erst der Lauf für `Big` |
+| `build` | Pflicht. Parameter von `Build-Step.ps1`, die [`Build-Hardware.ps1`](Build-and-release-environment.md#build-hardwareps1) weitergibt: `pioEnv`, `featureSet`, optional `firmwareName` (sonst `[auto]`), `productName`, `fixedName` |
+| `build.onlyFor` | Optional: nur für diese Build-Arten bauen, einzeln oder als Array. Namen wie beim Aufruf des Build-Skripts, z. B. `Beta`, `Release`, `Big`, `Testers`. Groß- und Kleinschreibung spielt keine Rolle. Fehlt das Feld, gilt der Eintrag für alle. Die `hwConfig` prüft der Producer nur beim Lauf für diese Build-Arten: Einen Fehler in einem Eintrag für `Big` meldet erst der Lauf für `Big` |
 | `build.debugFor` | Optional: für diese Build-Arten als Debug-Build, einzeln oder als Array (braucht OAM-RaumController) |
 | `hwConfig` | Parameter mit Namen und Wert, siehe [Werte](#werte). Was fehlt, bekommt den Default |
 | `removed` | Entfallene Parameter mit letztem Wert. Für die ETS und den Build zählt der Abschnitt nicht. Gibt es einen Parameter wieder, kommt er im Vorschlag mit dem alten Wert zurück nach `hwConfig` |
@@ -202,8 +203,8 @@ Die Seite liegt in OGM-Common:
 ```
 Gerät auswählen
 Gerätetyp   [ Shelly 2PM Gen3                v ]
-            [ Werte aus gewählter Hardware übernehmen ]   [ Vom Gerät lesen ]     <- „Vom Gerät lesen“ ab Schritt 4
-Der Knopf überschreibt geänderte Hardware-Werte.
+            [ Werte aus gewählter Hardware übernehmen ]   [ Vom Gerät lesen ]
+Beide Knöpfe überschreiben geänderte Hardware-Werte.
 (!) Die Werte der gewählten Hardware sind noch nicht übernommen.           <- nur wenn nötig, zusätzlich Markierung im Baum
 [Bild auf ganzer Breite]
 2 Relais oder 1 Rollladen, 2 Schalteingänge, ...
@@ -220,8 +221,14 @@ Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
 - **Dropdown:** „Alles“ (Wert 0, Default), dann die Geräte, für die der aktuelle Build Firmware baut (`onlyFor`). Fehlt der gewählte
   Wert nach einem Update, fällt die ETS auf „Alles“ zurück.
 - **Übernehmen:** setzt die Werte ohne Gerät, bei „Alles“ die Defaults.
-- **Vom Gerät lesen** (ab Schritt 4, vorher kann die Firmware nicht antworten): liest `DEVICE_NO` und `info`, stellt das Dropdown um und übernimmt die
-  Werte. Ist das Gerät nicht im Dropdown, kommt eine Meldung, und nichts ändert sich.
+- **Vom Gerät lesen:** fragt das Gerät mit der [Abfrage `158/4`](#firmware-und-build) nach `DEVICE_NO` und der Prüfzahl von `info`, stellt das
+  Dropdown um und übernimmt die Werte. Das Gerät braucht dafür nur eine physikalische Adresse und eine Firmware, die die Abfrage kennt. Es muss
+  nicht mit dieser Applikation programmiert sein. Die Verbindung wird geschlossen, bevor das Skript Parameter schreibt. In diesen Fällen kommt
+  eine Meldung, und nichts ändert sich:
+  - Das Gerät antwortet nicht oder ungültig, z. B. weil es nicht verbunden oder die Firmware zu alt ist.
+  - Die Firmware hat keine `DEVICE_NO`.
+  - Die Nummer steht nicht im Dropdown. Die Meldung nennt sie, z. B. `0x0400`.
+  - Die Nummer steht im Dropdown, aber nicht mit diesem `info`. Die Meldung nennt die Nummer und sagt, dass diese Firmware-Variante fehlt.
 - **Letztes Ergebnis:** Ohne Verbindung zum Gerät gibt es keinen Fortschrittsdialog, ein Abbruch wäre sonst nicht zu sehen. Ob die Zeile bleibt, ist
   noch offen. Deshalb steht sie allein, und nichts hängt von ihr ab.
 - **Build-Art:** Der Producer leitet sie aus dem Namen der Haupt-XML ab, wie `OpenKNX-Build-Settings.ps1`: `Shelly.xml` = `Beta`,
@@ -263,13 +270,47 @@ Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 
 3. Alle Zielwerte samt Modul-Kästchen in einem Durchgang setzen, jeden Parameter höchstens einmal und nur, wenn er sich ändert. Module
    werden nicht vorübergehend eingeschaltet, das könnte Seiteneffekte in der ETS auslösen. JavaScript kann auch inaktive Parameter
    beschreiben (im Prototyp geprüft).
-4. HW-Stand und „Übernommene Hardware“ setzen.
+4. HW-Stand und „Übernommene Hardware“ setzen, beim Lesen auch das Dropdown.
 5. Bei einer Exception alte Werte und Dropdown zurückschreiben und den Abbruch melden, ohne den Fehler weiterzuwerfen. Wirft das Skript
    weiter, nimmt die ETS alles zurück, auch das Zurücksetzen des Dropdowns. Scheitert das Zurückschreiben, wirft es weiter. Dann bleibt das
-   Dropdown auf dem neuen Wert, und der Hinweis erscheint. Hat ein Update das zuletzt übernommene Gerät entfernt, steht das Dropdown nach dem
-   Abbruch auf „Alles“.
+   Dropdown auf dem neuen Wert, und der Hinweis erscheint. Beim Übernehmen geht das Dropdown auf das zuletzt übernommene Gerät zurück, denn die
+   neue Auswahl wurde nicht übernommen. Beim Lesen geht es auf den Wert vor dem Knopfdruck zurück, denn an der Auswahl soll ein gescheitertes
+   Lesen nichts ändern. Hat ein Update dieses Gerät entfernt, steht das Dropdown nach dem Abbruch auf „Alles“.
    Das „Nein“ des Anwenders erkennt das Skript am Namen `AbortActivityCalculationException` in der Fehlermeldung und meldet nur
    „Abgebrochen, es wurde nichts geändert.“ Bei allen anderen Fehlern nennt es den Grund.
+
+## Firmware und Build
+
+**Abfrage:** Die ETS liest die Hardware mit der FunctionProperty `158/4`. `158/2` und `158/3` sind in OGM-Common belegt, `158/10` nutzt OAM-NeoPixel.
+Die Abfrage beantwortet `Common.cpp`, kein Modul muss etwas tun:
+
+| Byte | Inhalt |
+|---|---|
+| 0 | Status, 0 = in Ordnung |
+| 1 | Formatversion 1. Neue Versionen hängen Bytes nur hinten an |
+| 2, 3 | `DEVICE_NO`, höherwertiges Byte zuerst |
+| 4, 5 | Prüfzahl von `info`, höherwertiges Byte zuerst, ohne `info` 0 |
+
+Definiert `hardware.h` keine `DEVICE_NO`, besteht die Antwort nur aus dem Status 1. Beide Nummern zusammen ergeben genau den Wert des
+Dropdowns (`DEVICE_NO` + Prüfzahl × 65536), das Skript muss also nichts umrechnen.
+
+**Prüfzahl statt Text:** Die Antwort enthält nicht `info` selbst, sondern seine Prüfzahl. Über ältere KNX-Schnittstellen passen nur 12 Byte in die
+Antwort, für `info` blieben davon 8 Zeichen. Die Prüfzahl hat immer 2 Byte, und `info` braucht keine Längengrenze. Der Nachteil: Fehlt genau diese
+Variante im Dropdown, kann die ETS sie nicht beim Namen nennen. Die Prüfzahl ist dieselbe wie im Producer: FNV-1a mit 32 Bit über UTF-8, davon die
+unteren 15 Bit, aus 0 wird 1. Für `WIFI` ist das 30408.
+
+**Übergabe an die Firmware:** `prepare.py` sucht den Eintrag zum PlatformIO-Env, zuerst mit dem genauen Namen, sonst ohne `release_` bzw.
+`develop_`. Hat er ein `info`, bekommt die Bibliothek OGM-Common dessen Prüfzahl als Define `OPENKNX_HARDWARE_INFO`. Ein erzeugter Header wird dafür
+nicht verwendet: Er läge für alle Envs in `include/`, und zwei gleichzeitige Builds könnten sich das falsche `info` unterschieben. Das Define gilt
+nur für diese Bibliothek, so wird bei geändertem `info` auch nur sie neu gebaut.
+
+- Ein Env ohne Eintrag ist kein Fehler, `info` bleibt leer. So lassen sich Entwickler-Envs weiter bauen.
+- Der Build bricht ab, wenn das JSON nicht lesbar ist, es mehrere `*.build.json` gibt, mehrere Einträge zum Env verschiedene `info` haben oder
+  OGM-Common nicht unter den Bibliotheken ist, obwohl `info` übergeben werden muss.
+- `prepare.py` schreibt `info` zusätzlich in `.pio/build/<env>/openknx-build.json`.
+
+**Vergleich nach dem Build:** [`Build-Hardware.ps1`](Build-and-release-environment.md#build-hardwareps1) vergleicht `DEVICE_ID`, `DEVICE_NO` und `info`
+aus dieser Datei mit dem Eintrag. Passt die Firmware nicht zum JSON, bricht der Build nach diesem Gerät ab, sonst fände die ETS das Gerät später nicht.
 
 ## Änderungen je Werkzeug
 
@@ -282,10 +323,11 @@ Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 
   `<OAM>.debug.xml` als Argument prüft er auch Daten und Seite dieses OAM.
 - `src/Baggages/Help_de_Hardware`: Kontexthilfe der Seite. Sie liegt nicht in `Help_de`, damit sie nur in Applikationen mit Build-JSON landet. Der
   Text steht in `doc/Applikationsbeschreibung-Common.md`, der VSCode-Task „OpenKNX-Producer Documentation“ erzeugt daraus die Datei.
-- `src/OpenKNX/Common.cpp` (`processFunctionProperty`): neue Abfrage neben `158/2`. Antwort: Status, Formatversion, `DEVICE_NO`, `info`.
-- `scripts/pio/prepare.py`: findet den Eintrag über den Env-Namen (ohne `release_`/`develop_`) und schreibt `info` in einen erzeugten Header.
-- `scripts/setup/reusable/Build-Hardware.ps1` (neu): ruft `Build-Step.ps1` je Eintrag auf (nach `onlyFor`) und vergleicht `id` und `no` mit
-  `.pio/build/<env>/openknx-build.json`.
+- `src/OpenKNX/Common.cpp` (`processFunctionProperty`): [Abfrage `158/4`](#firmware-und-build).
+- `scripts/pio/prepare.py`: gibt der Firmware die Prüfzahl von `info` mit, siehe [Firmware und Build](#firmware-und-build). Test:
+  `python test/prepare.test.py`.
+- `scripts/setup/reusable/Build-Hardware.ps1`: ruft `Build-Step.ps1` je Eintrag auf (nach `onlyFor`) und vergleicht die Firmware mit dem Eintrag.
+  `Build-ReleaseJson.ps1 Check` prüft auch die Namen im Build-JSON. Test: `test/Build-Hardware.test.ps1`.
 
 ### OpenKNXproducer
 

@@ -125,7 +125,7 @@
           ]
         },
         "firmwareName": {
-          "description": "Name der Firmware-Datei. Fehlt er, gilt [auto]: Der Name kommt aus DEVICE_ID, ergänzt um info.",
+          "description": "Name der Firmware-Datei. Fehlt er, gilt [auto]: Der Name kommt aus DEVICE_ID, ergänzt um info. Build-Hardware.ps1 macht dafür bei einem Eintrag mit info aus [auto] [auto]_<info>.",
           "type": "string",
           "pattern": "^(\\[auto\\]|[^\\[\\]]+)$",
           "default": "[auto]"
@@ -141,11 +141,11 @@
           "default": false
         },
         "onlyFor": {
-          "description": "Nur für diese Build-Arten bauen und in der ETS anbieten. Fehlt es, gilt der Eintrag für alle, seine Hardware-Werte müssen dann in den Applikationen aller Build-Arten gültig sein.",
+          "description": "Build-Hardware.ps1 baut den Eintrag nur für diese Build-Arten, und nur bei ihnen bietet die ETS ihn an. Fehlt es, gilt der Eintrag für alle, seine Hardware-Werte müssen dann in den Applikationen aller Build-Arten gültig sein.",
           "$ref": "#/$defs/buildKinds"
         },
         "debugFor": {
-          "description": "Für diese Build-Arten als Debug-Build bauen.",
+          "description": "Für diese Build-Arten baut Build-Hardware.ps1 einen Debug-Build.",
           "$ref": "#/$defs/buildKinds"
         }
       }
