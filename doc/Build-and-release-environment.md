@@ -305,7 +305,7 @@ Beschreibt ein Projekt seine Geräte in `src/<sourceName>.build.json` (siehe [Ha
     lib/OGM-Common/scripts/setup/reusable/Build-Hardware.ps1 $args[0]
     if (!$?) { exit 1 }
 
-Der Parameter ist derselbe wie bei `Build-Release-Preprocess.ps1`, also die Build-Art (`Release`, `Big`, ...). Ohne ihn ist es `Beta`. `<sourceName>` kommt aus `scripts/OpenKNX-Build-Settings.ps1`.
+Der Parameter ist derselbe wie bei `Build-Release-Preprocess.ps1`. `<sourceName>` und der Name der Haupt-XML (`releaseName`) kommen aus `scripts/OpenKNX-Build-Settings.ps1`. Die Build-Art kommt wie beim OpenKNXproducer aus dem Namen der Haupt-XML: `<sourceName>.xml` ist `Beta`, `<sourceName>-Release.xml` ist `Release`. `appRelease` zählt dafür nicht, manche Projekte setzen es anders.
 
 Für jeden Eintrag, in der Reihenfolge des JSON, ruft es `Build-Step.ps1` auf:
 
@@ -322,7 +322,7 @@ Bei `debugFor` und `onlyFor` spielt Groß- und Kleinschreibung keine Rolle.
 
 Nach jedem Build vergleicht das Skript `DEVICE_ID`, `DEVICE_NO` und `info` der Firmware (aus `.pio/build/<env>/openknx-build.json`, die `prepare.py` erzeugt) mit dem Eintrag. Stimmen sie nicht überein, fände die ETS das Gerät später nicht. Fehlt einem Eintrag `id` oder `no`, kommt das Feld aus `lib/OGM-HardwareConfig/devices`.
 
-Beim ersten Problem endet das Skript mit Exit-Code 1: Das JSON fehlt oder ist nicht lesbar, für die Build-Art bleibt kein Gerät übrig, ein Eintrag ist unvollständig oder in der Device-Registry nicht zu finden, ein `firmwareName` mit `[auto]` hat nicht die Form `[auto]` oder `[auto]_<info>`, ein Build scheitert oder die Firmware passt nicht zum Eintrag. Fehler im JSON selbst werden vor dem ersten Build gemeldet.
+Beim ersten Problem endet das Skript mit Exit-Code 1: Das JSON fehlt oder ist nicht lesbar, für die Build-Art bleibt kein Gerät übrig, ein Eintrag ist unvollständig oder in der Device-Registry nicht zu finden, ein `firmwareName` mit `[auto]` hat nicht die Form `[auto]` oder `[auto]_<info>`, zwei Einträge ergäben dieselbe Firmware (gleicher fester Name im gleichen Verzeichnis, oder mit `[auto]` gleiches Gerät und gleiches `info`), ein Build scheitert oder die Firmware passt nicht zum Eintrag. Fehlende oder widersprüchliche Angaben werden vor dem ersten Build gemeldet, den Rest des JSON prüft der OpenKNXproducer in `Build-Release-Preprocess.ps1`.
 
 > Die Zeile `if (!$?) { exit 1 }` nach dem Aufruf ist nötig. In `release/` liegen schon die Firmwares, die vor einem Abbruch gebaut wurden. Ohne die Zeile entstünde daraus ein Release, das vollständig aussieht.
 

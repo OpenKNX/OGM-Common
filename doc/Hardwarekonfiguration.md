@@ -222,7 +222,7 @@ Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
   Wert nach einem Update, fällt die ETS auf „Alles“ zurück.
 - **Übernehmen:** setzt die Werte ohne Gerät, bei „Alles“ die Defaults.
 - **Vom Gerät lesen:** fragt das Gerät mit der [Abfrage `158/4`](#firmware-und-build) nach `DEVICE_NO` und der Prüfzahl von `info`, stellt das
-  Dropdown um und übernimmt die Werte. Das Gerät braucht dafür nur eine physikalische Adresse und eine Firmware, die die Abfrage kennt. Es muss
+  Dropdown um und übernimmt die Werte. Das Gerät braucht dafür nur die physikalische Adresse, die im Projekt eingetragen ist, und eine Firmware, die die Abfrage kennt. Es muss
   nicht mit dieser Applikation programmiert sein. Die Verbindung wird geschlossen, bevor das Skript Parameter schreibt. In diesen Fällen kommt
   eine Meldung, und nichts ändert sich:
   - Das Gerät antwortet nicht oder ungültig, z. B. weil es nicht verbunden oder die Firmware zu alt ist.
@@ -231,7 +231,7 @@ Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
   - Die Nummer steht im Dropdown, aber nicht mit diesem `info`. Die Meldung nennt die Nummer und sagt, dass diese Firmware-Variante fehlt.
 - **Letztes Ergebnis:** Ohne Verbindung zum Gerät gibt es keinen Fortschrittsdialog, ein Abbruch wäre sonst nicht zu sehen. Ob die Zeile bleibt, ist
   noch offen. Deshalb steht sie allein, und nichts hängt von ihr ab.
-- **Build-Art:** Der Producer leitet sie aus dem Namen der Haupt-XML ab, wie `OpenKNX-Build-Settings.ps1`: `Shelly.xml` = `Beta`,
+- **Build-Art:** Sie kommt aus dem Namen der Haupt-XML, beim Producer wie beim Build-Skript: `Shelly.xml` = `Beta`,
   `Shelly-Release.xml` = `Release`, `PMmodul-Big.xml` = `Big`. Der Name gilt wörtlich: Einen Eintrag nur für `Logikmodul-IP.xml` erreicht man mit
   `"onlyFor": "IP"`. Eine neue Option für den Aufruf ist nicht nötig. Der Producer nennt bei jedem Lauf die Build-Art und die Zahl der Geräte, denn
   ein Tippfehler in `onlyFor` ist kein Fehler, das Gerät fehlt dann nur im Dropdown.

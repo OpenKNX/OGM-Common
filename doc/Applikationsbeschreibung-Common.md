@@ -184,8 +184,8 @@ Diese Seite gibt es nur, wenn die Applikation für mehrere Geräte gemacht ist. 
 
 Am schnellsten geht es mit dem Knopf **Vom Gerät lesen**. Die ETS fragt das angeschlossene Gerät, stellt **Gerätetyp** passend ein und übernimmt die Einstellungen. Dafür gilt:
 
-* Das Gerät muss über den Bus erreichbar sein.
-* Es braucht eine physikalische Adresse. Mit dieser Applikation muss es noch nicht programmiert sein.
+* Die ETS muss das Gerät erreichen können, über den KNX-Bus oder das Netzwerk.
+* Es muss die physikalische Adresse haben, die im Projekt eingetragen ist. Bei einem neuen Gerät programmiert man vorher nur die physikalische Adresse. Mit dieser Applikation muss es noch nicht programmiert sein.
 * Es braucht eine aktuelle Firmware.
 
 Klappt das Lesen nicht, steht der Grund unter **Letztes Ergebnis**, und nichts ändert sich.
