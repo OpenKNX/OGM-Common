@@ -10,7 +10,8 @@
 #    build.firmwareName   without it or with "[auto]": "[auto]", with "info" "[auto]_<info>"
 #    build.fixedName      true: -FixedName
 #    build.debugFor       contains the build kind: -DebugBuild
-#    build.onlyFor        does not contain the build kind: the entry is skipped (case matters)
+#    build.onlyFor        does not contain the build kind: the entry is skipped
+# As in OpenKNXproducer, the case of the build kind is ignored for onlyFor and debugFor.
 # After each build, DEVICE_ID, DEVICE_NO and info of the firmware (.pio/build/<env>/openknx-build.json,
 # written by scripts/pio/prepare.py) have to match the entry, otherwise the ETS would not find the
 # device later. A missing "id" or "no" of an entry is taken from lib/OGM-HardwareConfig/devices.
@@ -57,7 +58,7 @@ if (!(Test-Path -LiteralPath $buildJson -PathType Leaf)) { Exit-WithError "$buil
 try { $json = Read-Json $buildJson }
 catch { Exit-WithError "$buildJson could not be read: $_" }
 
-$entries = @($json.devices | Where-Object { $_ -and ($null -eq $_.build.onlyFor -or @($_.build.onlyFor) -ccontains $buildKind) })
+$entries = @($json.devices | Where-Object { $_ -and ($null -eq $_.build.onlyFor -or @($_.build.onlyFor) -contains $buildKind) })
 if ($entries.Count -eq 0) { Exit-WithError "$buildJson has no device for build kind '$buildKind'" }
 
 # resolve all devices before the first build, which takes a long time
@@ -94,9 +95,13 @@ foreach ($entry in $entries) {
   if (!$build.firmwareName -or $build.firmwareName -ceq "[auto]") {
     $parameters.firmwareName = if ($info) { "[auto]_$info" } else { "[auto]" }
   }
+  # Build-Step.ps1 would reject it only after the builds of the devices before
+  if ($parameters.firmwareName -match '^\[auto\]' -and $parameters.firmwareName -notmatch '^\[auto\](_[A-Za-z0-9-]+)?$') {
+    Exit-WithError "${where}: wrong firmware name '$($parameters.firmwareName)', expected '[auto]' or '[auto]_<info>' (<info> consists of A-Z a-z 0-9 -)"
+  }
   if ($build.productName) { $parameters.productName = $build.productName }
   if ($build.fixedName -eq $true) { $parameters.FixedName = $true }
-  if (@($build.debugFor) -ccontains $buildKind) { $parameters.DebugBuild = $true }
+  if (@($build.debugFor) -contains $buildKind) { $parameters.DebugBuild = $true }
 
   $devices += @{ id = $id; no = $no; info = $info; parameters = $parameters }
 }

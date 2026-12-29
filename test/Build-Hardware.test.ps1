@@ -118,7 +118,7 @@ exit 0
     (New-Entry "release_NOTFIXED" @{ no = "0x2501" } @{ fixedName = $false })
     (New-Entry "release_OWN" @{ id = "MY-DEVICE"; no = "0xF001"; name = "Mein Ger$([char]0x00E4)t" })
     (New-Entry "release_DEBUG_TEXT" @{ id = "SHELLY-A"; info = "D1" } @{ debugFor = "Beta" })
-    (New-Entry "release_DEBUG_ARRAY" @{ id = "SHELLY-A"; info = "D2" } @{ debugFor = @("Big", "Beta") })
+    (New-Entry "release_DEBUG_ARRAY" @{ id = "SHELLY-A"; info = "D2" } @{ debugFor = @("big", "BETA") })
     (New-Entry "release_DEBUG_OTHER" @{ id = "SHELLY-A"; info = "D3" } @{ debugFor = "Release" })
     (New-Entry "release_ONLY_TEXT" @{ id = "SHELLY-A"; info = "O1" } @{ onlyFor = "Big" })
     (New-Entry "release_ONLY_ARRAY" @{ id = "SHELLY-A"; info = "O2" } @{ onlyFor = @("Beta") })
@@ -149,17 +149,19 @@ exit 0
     (Get-Call "release_DEBUG_ARRAY" "[auto]_D2" "-" $false $true)
     (Get-Call "release_DEBUG_OTHER" "[auto]_D3" "-" $false $false)
     (Get-Call "release_ONLY_ARRAY" "[auto]_O2" "-" $false $false)
+    (Get-Call "release_ONLY_CASE" "[auto]_O3" "-" $false $false)
   )
   $result = Invoke-Project $stub
   Test-That "without parameter the build kind is Beta: exit code 0" ($result.code -eq 0) $result.output
   Test-That "without parameter: calls of Build-Step.ps1 in the order of the JSON" (($result.calls -join "`n") -ceq ($expected -join "`n")) ($result.calls -join "`n")
-  Test-That "a line with number, device and env before each build" ($result.output.Contains("[2/10] REG1-Base (release_WIFI)")) $result.output
+  Test-That "a line with number, device and env before each build" ($result.output.Contains("[2/11] REG1-Base (release_WIFI)")) $result.output
   Test-That "the caller continues" ($result.output.Contains("POSTPROCESS")) $result.output
 
   $result = Invoke-Project $stub "Big"
   $built = ($result.calls | ForEach-Object { $_.Split("|")[0] }) -join " "
-  Test-That "build kind Big: onlyFor as text and array, case matters" ($result.code -eq 0 -and $built -ceq "release_A release_WIFI release_AUTO release_FIXED release_NOTFIXED release_OWN release_DEBUG_TEXT release_DEBUG_ARRAY release_DEBUG_OTHER release_ONLY_TEXT release_ONLY_CASE") "$built`n$($result.output)"
-  Test-That "build kind Big: debugFor" (@($result.calls | Where-Object { $_.EndsWith("|True") }).Count -eq 1) ($result.calls -join "`n")
+  Test-That "build kind Big: onlyFor as text and array, case is ignored" ($result.code -eq 0 -and $built -ceq "release_A release_WIFI release_AUTO release_FIXED release_NOTFIXED release_OWN release_DEBUG_TEXT release_DEBUG_ARRAY release_DEBUG_OTHER release_ONLY_TEXT release_ONLY_CASE") "$built`n$($result.output)"
+  $debugBuilds = @($result.calls | Where-Object { $_.EndsWith("|True") } | ForEach-Object { $_.Split("|")[0] }) -join " "
+  Test-That "build kind Big: debugFor" ($debugBuilds -ceq "release_DEBUG_ARRAY") ($result.calls -join "`n")
 
   Set-BuildJson (New-Entry "release_A" @{ id = "SHELLY-A" })
   $result = Invoke-Project @{ release_A = New-Firmware "SHELLY-A" "0x2501" }
@@ -204,6 +206,8 @@ exit 0
   Test-NoBuild "id not registered and no no" @("UNKNOWN", "release_B")
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" }), (New-Entry "release_B" @{ no = "0xF002" }))
   Test-NoBuild "no not registered and no id" @("0xF002", "release_B")
+  Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" }), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "[auto]-WIFI" }))
+  Test-NoBuild "bad firmwareName with [auto]" @("REG1-Base", "release_B", "[auto]-WIFI")
   Set-TestFile "src/Test.build.json" '{ "devices": ['
   Test-NoBuild "JSON is invalid" @("src/Test.build.json")
   Remove-Item "$project/src/Test.build.json"
