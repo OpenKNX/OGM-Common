@@ -21,6 +21,7 @@
 * Feature: Release builds write `release/data/openknx-release.json` (app id, type, version, firmwares with device id; see `doc/Build-and-release-environment.md`), `Build-ReleaseJson.ps1 Check` runs the checks without a build
 * Feature: Firmware name `[auto]` for `Build-Step.ps1`: `name` in `openknx-release.json` is `DEVICE_NAME`, the directory is `DEVICE_NAME` written as file name, the file is named `firmware-<DEVICE_ID>`; `[auto]_<info>` adds `<info>` to all of them for several builds for the same device (see `doc/Build-and-release-environment.md`). Fixed names still work, the release build warns if they differ from the `[auto]` names (suppressed by `-FixedName`), `Build-ReleaseJson.ps1 Check` reports them without a build
 * Feature (ESP8266): Experimental support for KNX IP devices with 2 MB flash (`platformio.esp8266.ini`). knx and module data are read directly from the mapped flash, constants of the application and its libraries are placed in the flash (`esp8266_rodata_to_flash.py`), see README. No changes for the other platforms
+* Feature (ESP8266): Optional LittleFS with `OPENKNX_LITTLE_FS`, off by default, see README
 * Fix: Reading the flash data wrote behind the list of the loaded modules (heap corruption) if a module id was not smaller than the number of modules
 
 ## 1.9.1: 2026-08-14
