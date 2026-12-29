@@ -3,7 +3,7 @@
   "$id": "https://github.com/OpenKNX/OGM-Common/blob/v1/scripts/setup/build.schema.json",
   "title": "OpenKNX Hardwarekonfiguration: src/<OAM>.build.json",
   "description": "Geräte, für die ein OAM Firmware baut, mit Build-Info und Hardware-Werten für die ETS. Beschreibung: OGM-Common/doc/Hardwarekonfiguration.md. Nicht im Schema prüfbar und deshalb Aufgabe des OpenKNXproducer: Gerät in der Device-Registry, Parameternamen und Werte, eindeutige Einträge (Gerät und info), eindeutige Texte im Dropdown, eindeutige pioEnv, vorhandenes Bild, Aufteilung von text auf zwei Textelemente.",
-  "$comment": "Der OpenKNXproducer prüft Felder, Muster, Längen und featureSet ebenfalls (HardwareFile.cs). Immer beide Dateien zusammen ändern.",
+  "$comment": "Der OpenKNXproducer prüft Felder, Muster, Längen und featureSet ebenfalls (HardwareFile.cs). Immer beide Dateien zusammen ändern. Ausnahme: Bei firmwareName und productName prüft er nur, ob es Texte sind.",
   "type": "object",
   "additionalProperties": false,
   "required": ["OpenKnxContentType", "OpenKnxFormatVersion", "devices"],

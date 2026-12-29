@@ -258,7 +258,7 @@ Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 
 
 1. Zielwerte bestimmen: Defaults aller HW-Parameter, darüber die Werte des Geräts. So bleiben beim Wechsel keine alten Werte stehen.
    HW-Parameter sind alle, die in irgendeiner `hwConfig` stehen oder mit `op:hardwareDefault` markiert sind. Bei Einträgen anderer Build-Arten
-   zählen nur Parameter, die es in dieser Applikation gibt und deren Wert hier gültig ist.
+   zählen nur Parameter, die es in dieser Applikation gibt, die im `Dynamic` eingebunden sind und deren Wert hier gültig ist.
 2. Alte Werte merken.
 3. Alle Zielwerte samt Modul-Kästchen in einem Durchgang setzen, jeden Parameter höchstens einmal und nur, wenn er sich ändert. Module
    werden nicht vorübergehend eingeschaltet, das könnte Seiteneffekte in der ETS auslösen. JavaScript kann auch inaktive Parameter
@@ -375,6 +375,11 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
    Kopieren, Zurücksetzen und Wechsel im Dropdown klappen auch in der ETS5.
 6. Übersteht die Auswahl ein Update der Applikation?
    **Ja (ETS6, 2026-12-28).** Dropdown und Werte sind erhalten geblieben.
+7. Zeigt nach einem Update jedes Gerät noch seine eigene URL, wenn ein neuer Eintrag die Nummern der URL-Felder verschiebt?
+   **Ja (2026-12-29).** Der Producer nummeriert die Felder nach der Position im JSON. Im Test kam ein Gerät an den Anfang, Plus 1 bekam damit die
+   Nummer, die vorher der 2PM Gen3 hatte. Beide Geräte zeigten trotzdem ihre eigene URL. Feste Nummern sind also nicht nötig.
+8. Kann das Skript auch Texte, Kommazahlen und Farben setzen?
+   **Ja (2026-12-29).** Geprüft mit der Beschreibung eines Binäreingangs, dem Breitengrad und einer RGB-Farbe. Ein zweites Übernehmen ändert 0 Werte.
 
 Nebenbei geklärt: `progress` gibt es nur bei Knöpfen mit `EventHandlerOnline`. Ohne Verbindung zum Gerät ist es undefiniert, das gemeinsame
 Skript muss das prüfen.
