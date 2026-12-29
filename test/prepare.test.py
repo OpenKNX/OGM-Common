@@ -1,5 +1,6 @@
 # Test of the hardware info lookup in scripts/pio/prepare.py:
 #   python test/prepare.test.py
+# Needs Python 3.10 or newer (sys.stdlib_module_names).
 # prepare.py cannot be imported without SCons, so just the two functions and the imports of the standard
 # library are taken from its syntax tree and executed
 import ast

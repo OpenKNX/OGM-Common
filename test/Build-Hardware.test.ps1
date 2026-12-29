@@ -115,7 +115,7 @@ exit 0
     (New-Entry "release_WIFI" @{ no = "0x0400"; info = "WIFI" })
     (New-Entry "release_AUTO" @{ id = "REG1-Base"; info = "LAN" } @{ firmwareName = "[auto]" })
     (New-Entry "release_FIXED" @{ id = "REG1-Base-IP"; info = "X" } @{ firmwareName = "OpenKNX-Fixed"; productName = "My Product"; fixedName = $true })
-    (New-Entry "release_NOTFIXED" @{ no = "0x2501" } @{ fixedName = $false })
+    (New-Entry "release_NOTFIXED" @{ no = "0x2501"; info = "NF" } @{ fixedName = $false })
     (New-Entry "release_OWN" @{ id = "MY-DEVICE"; no = "0xF001"; name = "Mein Ger$([char]0x00E4)t" })
     (New-Entry "release_DEBUG_TEXT" @{ id = "SHELLY-A"; info = "D1" } @{ debugFor = "Beta" })
     (New-Entry "release_DEBUG_ARRAY" @{ id = "SHELLY-A"; info = "D2" } @{ debugFor = @("big", "BETA") })
@@ -129,7 +129,7 @@ exit 0
     release_WIFI = New-Firmware "REG1-Base" "0x400" "WIFI"
     release_AUTO = New-Firmware "REG1-Base" "0x0400" "LAN"
     release_FIXED = New-Firmware "REG1-Base-IP" "0x0401" "X"
-    release_NOTFIXED = New-Firmware "SHELLY-A" "0x2501"
+    release_NOTFIXED = New-Firmware "SHELLY-A" "0x2501" "NF"
     release_OWN = New-Firmware "MY-DEVICE" "0xF001"
     release_DEBUG_TEXT = New-Firmware "SHELLY-A" "0x2501" "D1"
     release_DEBUG_ARRAY = New-Firmware "SHELLY-A" "0x2501" "D2"
@@ -143,7 +143,7 @@ exit 0
     (Get-Call "release_WIFI" "[auto]_WIFI" "-" $false $false)
     (Get-Call "release_AUTO" "[auto]_LAN" "-" $false $false)
     (Get-Call "release_FIXED" "OpenKNX-Fixed" "My Product" $true $false)
-    (Get-Call "release_NOTFIXED" "[auto]" "-" $false $false)
+    (Get-Call "release_NOTFIXED" "[auto]_NF" "-" $false $false)
     (Get-Call "release_OWN" "[auto]" "-" $false $false)
     (Get-Call "release_DEBUG_TEXT" "[auto]_D1" "-" $false $true)
     (Get-Call "release_DEBUG_ARRAY" "[auto]_D2" "-" $false $true)
@@ -204,6 +204,9 @@ exit 0
   Test-NoBuild "no entry for the build kind" @("Beta", "src/Test.build.json")
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" }), (New-Entry "release_B" @{ id = "UNKNOWN" }))
   Test-NoBuild "id not registered and no no" @("UNKNOWN", "release_B")
+  Set-TestFile "lib/OGM-HardwareConfig/devices/NO-NUMBER.json" '{ "id": "NO-NUMBER" }'
+  Set-BuildJson (New-Entry "release_A" @{ id = "NO-NUMBER" })
+  Test-NoBuild "registry entry without no" @("NO-NUMBER", "not found or without a valid no in")
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" }), (New-Entry "release_B" @{ no = "0xF002" }))
   Test-NoBuild "no not registered and no id" @("0xF002", "release_B")
   Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" }), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "[auto]-WIFI" }))
@@ -212,6 +215,61 @@ exit 0
   Test-NoBuild "JSON is invalid" @("src/Test.build.json")
   Remove-Item "$project/src/Test.build.json"
   Test-NoBuild "JSON is missing" @("src/Test.build.json")
+
+  # ----- the build kind comes from releaseName, projects override appRelease
+  Set-BuildJson @(
+    (New-Entry "release_ALL" @{ id = "SHELLY-A" })
+    (New-Entry "release_BETA" @{ id = "REG1-Base" } @{ onlyFor = "Beta" })
+    (New-Entry "release_RELEASE" @{ id = "REG1-Base-IP" } @{ onlyFor = "Release" })
+    (New-Entry "release_DASH" @{ id = "REG1-Base"; info = "D" } @{ onlyFor = "IP-Big" })
+  )
+  $kindStub = @{
+    release_ALL = New-Firmware "SHELLY-A" "0x2501"
+    release_BETA = New-Firmware "REG1-Base" "0x0400"
+    release_RELEASE = New-Firmware "REG1-Base-IP" "0x0401"
+    release_DASH = New-Firmware "REG1-Base" "0x0400" "D"
+  }
+  function Test-Kind($name, $kind, $envs) {
+    $result = Invoke-Project $kindStub $kind
+    $built = ($result.calls | ForEach-Object { $_.Split("|")[0] }) -join " "
+    Test-That $name ($result.code -eq 0 -and $built -ceq $envs) "$built`n$($result.output)"
+  }
+  $common_ = '$settings = lib/OGM-Common/scripts/build/OpenKNX-Build-Settings.ps1 $args[0] "Test"'
+  # like OAM-EnoceanGateway
+  Set-TestFile "scripts/OpenKNX-Build-Settings.ps1" "$common_`n`$settings.appRelease = `"Release`"`nReturn `$settings"
+  Test-Kind "appRelease always Release, without parameter: Beta" $null "release_ALL release_BETA"
+  Test-Kind "appRelease always Release, parameter Release" "Release" "release_ALL release_RELEASE"
+  Test-Kind "appRelease always Release, parameter Beta" "Beta" "release_ALL release_BETA"
+  # like OAM-ModbusGateway
+  $modbus = @'
+if ($args[0]) { $settings.appRelease = $args[0]; $settings.releaseName = "$($settings.sourceName)-$($args[0])" }
+else { $settings.appRelease = "Release"; $settings.releaseName = "$($settings.sourceName)" }
+Return $settings
+'@
+  Set-TestFile "scripts/OpenKNX-Build-Settings.ps1" "$common_`n$modbus"
+  Test-Kind "appRelease Release without parameter: Beta" $null "release_ALL release_BETA"
+  Test-Kind "appRelease overridden, parameter Release" "Release" "release_ALL release_RELEASE"
+  Test-Kind "a build kind with '-'" "IP-Big" "release_ALL release_DASH"
+  foreach ($releaseName in @('"Other"', '"Testing"', '"Test-"', '$null')) {
+    Set-TestFile "scripts/OpenKNX-Build-Settings.ps1" "$common_`n`$settings.releaseName = $releaseName`nReturn `$settings"
+    Test-NoBuild "releaseName $releaseName does not name an XML of Test" @("releaseName")
+  }
+  Set-TestFile "scripts/OpenKNX-Build-Settings.ps1" 'Return lib/OGM-Common/scripts/build/OpenKNX-Build-Settings.ps1 $args[0] "Test" "TestModule"'
+
+  # ----- two entries with the same target would overwrite each other
+  $fixed = @{ firmwareName = "firmware-Same" }
+  Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" } $fixed), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "firmware-same" }))
+  Test-NoBuild "same fixed firmwareName" @("SHELLY-A", "release_A", "REG1-Base", "release_B", "firmware-same")
+  Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A" } $fixed), (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "firmware-Same"; productName = "SAME" }))
+  Test-NoBuild "productName equal to the directory of another fixed firmwareName" @("release_A", "release_B")
+  Set-BuildJson @((New-Entry "release_A" @{ id = "SHELLY-A"; info = "X" }), (New-Entry "release_B" @{ no = "0x2501"; info = "X" }))
+  Test-NoBuild "same device and info with [auto]" @("SHELLY-A", "release_A", "release_B")
+  Set-BuildJson @(
+    (New-Entry "release_A" @{ id = "SHELLY-A" } @{ firmwareName = "firmware-Same"; productName = "One" })
+    (New-Entry "release_B" @{ id = "REG1-Base" } @{ firmwareName = "firmware-Same"; productName = "Two" })
+  )
+  $result = Invoke-Project @{ release_A = New-Firmware "SHELLY-A" "0x2501"; release_B = New-Firmware "REG1-Base" "0x0400" }
+  Test-That "same firmwareName in other directories" ($result.code -eq 0 -and $result.calls.Count -eq 2) $result.output
 
   # ----- Build-ReleaseJson.ps1 Check
   function Invoke-Check {

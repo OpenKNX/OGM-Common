@@ -125,7 +125,7 @@
           ]
         },
         "firmwareName": {
-          "description": "Name der Firmware-Datei. Fehlt er, gilt [auto]: Der Name kommt aus DEVICE_ID, ergänzt um info. Build-Hardware.ps1 macht dafür bei einem Eintrag mit info aus [auto] [auto]_<info>.",
+          "description": "Name der Firmware-Datei. Fehlt er, gilt [auto]: Der Name kommt aus DEVICE_ID, ergänzt um info. Hat der Eintrag ein info, macht Build-Hardware.ps1 aus [auto] den Namen [auto]_<info>.",
           "type": "string",
           "pattern": "^(\\[auto\\]|[^\\[\\]]+)$",
           "default": "[auto]"
