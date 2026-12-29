@@ -214,6 +214,104 @@ function testDetails(iScript) {
     check('progress: endet mit 100 %', lProgress[lProgress.length - 1] === 100 && lProgress.includes('Hardware: Shelly Plus 1 übernommen.'));
 }
 
+// Button "Vom Gerät lesen" with a simulated connection to the device
+function testRead(iSource) {
+    const cDropdownBefore = 9495, cApplied = 9472, cWifi = 1992818688 + 9488;
+    const cInvalid = 'Keine gültige Antwort vom Gerät. Ist es verbunden und die Firmware aktuell?';
+    const cNoNumber = 'Die Firmware nennt keine Gerätenummer. Es wurde nichts geändert.';
+    const cAborted = 'Abgebrochen, es wurde nichts geändert.';
+
+    // iAnswer is returned by the device, an Error is thrown instead
+    const read = (iAnswer, iOptions = {}) => {
+        const lScript = load(iSource);
+        lScript.BASE_hwDevices[cWifi] = { no: 9488, info: 'WIFI', name: 'Shelly 2PM Gen3 WIFI', state: 4711, values: { SWA_VisibleChannels: 3 } };
+        const lDevice = createDevice(lScript);
+        lDevice.values[key(cSelect)] = cApplied;
+        lScript.BASE_hwApply(lDevice);
+        lDevice.values[key(cSelect)] = cDropdownBefore;
+        lDevice.log.length = 0;
+        if (iOptions.fail) lDevice.fail(iOptions.fail, cAbort);
+        const lCalls = [], lProgress = [];
+        const call = iName => {
+            lDevice.log.push(iName);
+            if (iOptions[iName]) throw new Error(iOptions[iName]);
+        };
+        const lOnline = {
+            connect() { call('connect'); },
+            invokeFunctionProperty(...iArguments) {
+                lCalls.push(JSON.stringify(iArguments));
+                call('invoke');
+                if (iAnswer instanceof Error) throw iAnswer;
+                return iAnswer;
+            },
+            disconnect() { call('disconnect'); }
+        };
+        const lBefore = { ...lDevice.values };
+        let lThrown = '';
+        try {
+            lScript.BASE_hwRead(lDevice, lOnline,
+                iOptions.noProgress ? undefined : { setText(iText) { lProgress.push(iText); }, setProgress(iPercent) { lProgress.push(iPercent); } });
+        } catch (e) { lThrown = e.message; }
+        return {
+            script: lScript, device: lDevice, calls: lCalls, progress: lProgress, thrown: lThrown,
+            dropdown: lDevice.values[key(cSelect)], result: lDevice.values[key(cResult)],
+            changed: Object.keys(lBefore).filter(lKey => lBefore[lKey] !== lDevice.values[lKey])
+        };
+    };
+    const percent = iRun => iRun.progress.filter(iEntry => typeof iEntry === 'number').pop();
+    // connect, one question, disconnect before the first parameter is written
+    const connection = iRun => {
+        const lLog = iRun.device.log;
+        return lLog.slice(0, 3).join() === 'connect,invoke,disconnect' && lLog.filter(iEntry => iEntry === 'disconnect').length === 1
+            && iRun.calls.join() === '[158,4,[0]]';
+    };
+
+    const success = (iTitle, iRun, iKey) => {
+        const lScript = iRun.script, lHardware = lScript.BASE_hwDevices[iKey], lOld = lScript.BASE_hwDevices[cApplied];
+        const lValue = (iDevice, iName) => iName in iDevice.values ? iDevice.values[iName] : lScript.BASE_hwDefaults[iName];
+        const lNames = Object.keys(lScript.BASE_hwDefaults);
+        const lCount = lNames.filter(lName => lValue(lOld, lName) !== lValue(lHardware, lName)).length;
+        check(`Lesen, ${iTitle}: gelesen und übernommen`, !iRun.thrown && iRun.dropdown === iKey && connection(iRun)
+            && iRun.result === `${lHardware.name} gelesen und übernommen, ${lCount} Werte geändert.`
+            && lNames.every(lName => iRun.device.values[key(lName)] === lValue(lHardware, lName))
+            && iRun.device.values[key(cState)] === lHardware.state && iRun.device.values[key(cDevice)] === iKey
+            && percent(iRun) === 100 && iRun.progress.includes(`Hardware: ${lHardware.name} gelesen und übernommen.`));
+    };
+    success('2PM Gen3', read([0, 1, 0x25, 0x10, 0, 0]), 9488);
+    success('neuere Formatversion', read([0, 1, 0x25, 0x10, 0, 0, 99]), 9488);
+    success('Variante WIFI', read([0, 1, 0x25, 0x10, 0x76, 0xC8]), cWifi);
+    success('.NET-Byte-Array ohne Methoden', read({ length: 6, 0: 0, 1: 1, 2: 0x25, 3: 0x10, 4: 0, 5: 0 }), 9488);
+    success('disconnect wirft', read([0, 1, 0x25, 0x10, 0, 0], { disconnect: 'getrennt' }), 9488);
+    const lSilent = read([0, 1, 0x25, 0x10, 0, 0], { noProgress: true });
+    check('Lesen ohne progress', !lSilent.thrown && lSilent.dropdown === 9488);
+
+    // nothing but the result changes
+    const failure = (iTitle, iRun, iResult, iConnection = connection) => {
+        check(`Lesen, ${iTitle}: ${iResult}`, !iRun.thrown && iRun.dropdown === cDropdownBefore && iRun.result === iResult
+            && iRun.changed.join() === key(cResult) && iConnection(iRun) && percent(iRun) === 100);
+    };
+    failure('unbekanntes Gerät', read([0, 1, 0x25, 0x11, 0, 0]), 'Das Gerät mit der Nummer 0x2511 steht nicht in der Liste. Es wurde nichts geändert.');
+    failure('Nummer mit führender Null', read([0, 1, 0x00, 0xAB, 0, 0]), 'Das Gerät mit der Nummer 0x00AB steht nicht in der Liste. Es wurde nichts geändert.');
+    failure('unbekannte Variante', read([0, 1, 0x25, 0x10, 0x12, 0x34]), 'Von Gerät 0x2510 steht diese Firmware-Variante nicht in der Liste. Es wurde nichts geändert.');
+    failure('ohne DEVICE_NO', read([1]), cNoNumber);
+    for (const [lTitle, lAnswer] of [['null', null], ['undefined', undefined], ['leer', []], ['zu kurz', [0, 1, 0x25]], ['5 Byte', [0, 1, 0x25, 0x10, 0]],
+        ['DEVICE_NO 0', [0, 1, 0, 0, 0, 0]], ['DEVICE_NO 0 mit Prüfzahl', [0, 1, 0, 0, 0x76, 0xC8]]])
+        failure(lTitle, read(lAnswer), cInvalid);
+    failure('Exception', read(new Error('Timeout')), `${cInvalid} Grund: Timeout`);
+    failure('Exception und disconnect wirft', read(new Error('Timeout'), { disconnect: 'getrennt' }), `${cInvalid} Grund: Timeout`);
+    failure('connect wirft', read([0, 1, 0x25, 0x10, 0, 0], { connect: 'nicht erreichbar' }), `${cInvalid} Grund: nicht erreichbar`,
+        iRun => iRun.device.log.join() === `connect,${key(cResult)}` && !iRun.calls.length);
+    const lLong = read(new Error('x'.repeat(500)));
+    check('Lesen, langer Fehlertext: gekürzt auf 200 Zeichen', !lLong.thrown && lLong.result.length === 200);
+
+    // the user answers "no" to the question of ETS about group addresses, at a value and at the dropdown
+    for (const lName of ['SWA_VisibleChannels', cSelect, cDevice]) {
+        const lRun = read([0, 1, 0x25, 0x10, 0, 0], { fail: lName });
+        check(`Lesen, Abbruch bei ${lName}: ${cAborted}`, !lRun.thrown && lRun.dropdown === cDropdownBefore && lRun.result === cAborted
+            && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100);
+    }
+}
+
 // ParameterCalculation of the url
 function testUrl(iScript) {
     for (const lUrl of ['https://device.openknx.de/X', 'geändert', '', undefined]) {
@@ -292,5 +390,6 @@ check('nur ES3: kein let, const, => und JSON', !/\b(let|const|JSON)\b|=>/.test(l
 testData(load(cTestData + lSource));
 testData(load(cTestData + lSource), { setText() { }, setProgress() { } });
 testDetails(load(cTestData + lSource));
+testRead(cTestData + lSource);
 testUrl(load(cTestData + lSource));
 finish();
