@@ -25,6 +25,10 @@ extern "C"
     #endif
 #endif
 
+#ifndef OPENKNX_HARDWARE_INFO
+    #define OPENKNX_HARDWARE_INFO 0
+#endif
+
 #ifndef ParamBASE_InternalTime
     #define ParamBASE_InternalTime 0
 #endif
@@ -1008,6 +1012,24 @@ namespace OpenKNX
         else if (objectIndex == 0x9E && propertyId == 3)
         {
             return processFunctionPropertyWrapper(objectIndex, propertyId, length, data, resultData, resultLength);
+        }
+        else if (objectIndex == 0x9E && propertyId == 4)
+        {
+            // hardware the firmware is built for, both numbers together are the value of the dropdown on the hardware page in ETS
+#ifdef DEVICE_NO
+            static_assert(DEVICE_NO > 0 && DEVICE_NO <= 0xFFFF, "DEVICE_NO has to be a 16 bit number");
+            resultData[0] = 0; // status OK
+            resultData[1] = 1; // format version, newer versions just append data
+            resultData[2] = (DEVICE_NO >> 8) & 0xFF;
+            resultData[3] = DEVICE_NO & 0xFF;
+            resultData[4] = (OPENKNX_HARDWARE_INFO >> 8) & 0xFF;
+            resultData[5] = OPENKNX_HARDWARE_INFO & 0xFF;
+            resultLength = 6;
+#else
+            resultData[0] = 1; // hardware.h does not define DEVICE_NO
+            resultLength = 1;
+#endif
+            return true;
         }
 
         for (uint8_t i = 0; i < openknx.modules.count; i++)
