@@ -664,14 +664,14 @@
                 </ParameterBlock>
 
               </ParameterBlock>
-              <ParameterBlock Id="%AID%_PB-nnn" Name="Hardware" Text="{{0:Hardware}}" TextParameterRefId="%AID%_P-0099704_R-009970401" Icon="cog-box" op:hardwareConfig="true">
+              <ParameterBlock Id="%AID%_PB-nnn" Name="Hardware" Text="{{0:Hardware}}" TextParameterRefId="%AID%_P-0099704_R-009970401" Icon="cog-box" HelpContext="BASE-Hardware" op:hardwareConfig="true">
                 <!-- Hidden -->
                 <ParameterRefRef RefId="%AID%_P-0099702_R-009970201" />
                 <ParameterRefRef RefId="%AID%_P-0099703_R-009970301" />
                 <ParameterRefRef RefId="%AID%_P-0099704_R-009970401" />
 
                 <ParameterSeparator Id="%AID%_PS-nnn" Text="Gerät auswählen" UIHint="Headline" />
-                <ParameterRefRef RefId="%AID%_P-0099701_R-009970101" />
+                <ParameterRefRef RefId="%AID%_P-0099701_R-009970101" HelpContext="BASE-Hardware" />
                 <Button Id="%AID%_B-%TT%00003" Text="Werte aus gewählter Hardware übernehmen" Name="HwApply" EventHandler="BASE_hwApply" EventHandlerParameters="{}" />
                 <ParameterSeparator Id="%AID%_PS-nnn" Text="Der Knopf überschreibt geänderte Hardware-Werte." />
                 <choose ParamRefId="%AID%_P-0099701_R-009970101">
@@ -698,7 +698,7 @@
                     </ParameterBlock>
                     <ParameterSeparator Id="%AID%_PS-nnn" Text="%HwText1%" op:hardwarePart="text1" />
                     <ParameterSeparator Id="%AID%_PS-nnn" Text="%HwText2%" op:hardwarePart="text2" />
-                    <ParameterRefRef RefId="%AID%_P-0098%HwNumber%_R-0098%HwNumber%01" op:hardwarePart="url" />
+                    <ParameterRefRef RefId="%AID%_P-0098%HwNumber%_R-0098%HwNumber%01" HelpContext="BASE-Hardware" op:hardwarePart="url" />
                     <ParameterSeparator Id="%AID%_PS-nnn" Text="Die URL lässt sich nur kopieren, nicht ändern." UIHint="Information" op:hardwarePart="url" />
                   </when>
                 </choose>
@@ -825,6 +825,10 @@
           <FileInfo TimeInfo="%DATETIME%" />
         </Baggage>
         <Baggage TargetPath="" Name="Help_de.zip" Id="%FILE-HELP-de%">
+          <FileInfo TimeInfo="%DATETIME%" />
+        </Baggage>
+        <!-- help of the hardware page, added to Help_de.zip. The Id is the same, so OpenKNXproducer merges both directories -->
+        <Baggage TargetPath="" Name="Help_de_Hardware.zip" Id="%FILE-HELP-de%" op:hardwareConfig="true">
           <FileInfo TimeInfo="%DATETIME%" />
         </Baggage>
         <Baggage TargetPath="" Name="Icons.zip" Id="%FILE-ICONS%">

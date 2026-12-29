@@ -233,7 +233,7 @@ function decodeXml(iText) {
 function testPageUrls(iXml, iScript) {
     const attribute = (iElement, iName) => decodeXml(new RegExp(` ${iName}="([^"]*)"`).exec(iElement)[1]);
     const lFields = [...iXml.matchAll(/<Parameter Id="[^"]*_P-0098(\d{3})"[^>]*>/g)];
-    const lUsed = [...iXml.matchAll(/<ParameterRefRef RefId="[^"]*_P-0098(\d{3})_R-0098\1\d\d" \/>/g)];
+    const lUsed = [...iXml.matchAll(/<ParameterRefRef RefId="[^"]*_P-0098(\d{3})_R-0098\1\d\d"(?![^>]*AliasName)[^>]*>/g)];
     const lCalculations = [...iXml.matchAll(/<ParameterCalculation Id="[^"]*_PC-0098(\d{3})"[\s\S]*?<\/ParameterCalculation>/g)];
     const numbers = iMatches => iMatches.map(iMatch => iMatch[1]).join();
     check(`URL: ${lFields.length} Felder, jedes hat eine Berechnung und wird einmal angezeigt`,

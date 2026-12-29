@@ -60,7 +60,7 @@
           "pattern": "^[A-Za-z0-9-]+$"
         },
         "image": {
-          "description": "Bild des Geräts für die ETS, Pfad relativ zu dieser Datei.",
+          "description": "Bild des Geräts für die ETS, PNG oder JPEG, höchstens 500 Pixel breit, Pfad relativ zu dieser Datei.",
           "type": "string",
           "minLength": 1
         },
@@ -68,7 +68,7 @@
           "description": "Infotext für die ETS. Der Producer teilt ihn an einem Zeilenumbruch oder Leerzeichen auf zwei Textelemente zu je 255 Zeichen auf.",
           "type": "string",
           "minLength": 1,
-          "maxLength": 510
+          "maxLength": 511
         },
         "url": {
           "description": "Link zu weiteren Informationen, z. B. Anleitung oder Wiki-Seite. Die ETS zeigt ihn in einem Feld, das man nicht ändern, aber kopieren kann.",
@@ -83,7 +83,7 @@
           "$ref": "#/$defs/parameters"
         },
         "removed": {
-          "description": "Parameter, die es in der Applikation nicht mehr gibt, mit ihrem letzten Wert. Producer und Build-Skript ignorieren sie.",
+          "description": "Parameter, die es in der Applikation nicht mehr gibt, mit ihrem letzten Wert. Für ETS und Build zählen sie nicht. Gibt es einen Parameter wieder, steht er im Vorschlag des Producers wieder in hwConfig.",
           "$ref": "#/$defs/parameters"
         },
         "nowarn": {

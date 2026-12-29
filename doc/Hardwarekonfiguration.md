@@ -1,7 +1,7 @@
 # **Hardwarekonfiguration für OpenKNX-Geräte**
 
-> **Status: Entwurf, noch nicht umgesetzt.** Dieses Dokument beschreibt Anforderungen und Vorgehen. Die Tests in der ETS können einzelne Punkte
-> noch ändern.
+> **Status:** Die Hardware-Seite in OGM-Common und der OpenKNXproducer sind umgesetzt (Schritte 1 bis 3 im [Vorgehen](#vorgehen)). „Vom Gerät
+> lesen“, der Build je Eintrag und die Umstellung der OAMs folgen ab Schritt 4. Die Tests in der ETS können einzelne Punkte noch ändern.
 
 Kurze Begriffe: *OAM* ist eine OpenKNX-Applikation, *HW-Werte* sind Parameter, die von der Hardware abhängen (z. B. die Zahl der Relais),
 *Device-Registry* sind die Gerätedateien in `OGM-HardwareConfig/devices`.
@@ -38,6 +38,8 @@ Eine Datei je OAM für alle Build-Arten: `src/<OAM>.build.json`, z. B. `Shelly.b
 
 - Der Producer findet die Datei neben der Haupt-XML über den Namen. Zu `Shelly.xml` und `Shelly-Release.xml` gehört
   `Shelly.build.json`. Eine Zeile im XML ist nicht nötig. Gibt es die Datei nicht, ändert sich an der knxprod nichts.
+- Ohne die Datei braucht der Producer den OAM-Namen nur für den Vorschlag: Es ist der kürzeste Namensanfang (an `-` getrennt), zu dem es eine XML gibt.
+  Gibt es keine, entfällt ein letzter Teil `Dev`, `Release` oder `Beta`.
 - `prepare.py` sucht `src/*.build.json`. Mehr als eine Datei ist ein Fehler.
 
 ```json
@@ -149,30 +151,46 @@ Sonderfälle: mehrere Firmwares für ein Gerät, Angabe nur mit Nummer, nicht re
 | `id`, `no` | `DEVICE_ID` und `DEVICE_NO`, eines von beiden genügt. Der Producer sucht das Gerät damit in `OGM-HardwareConfig/devices/`. Stehen beide da, müssen sie zusammenpassen |
 | `info` | Nur bei mehreren Firmwares für ein Gerät, Zeichen `A-Z a-z 0-9 -`. Erscheint im Dropdown als „… (WIFI)“, das Build-Skript macht daraus `[auto]_WIFI` |
 | `name` | Nur für Geräte, die nicht in der Registry stehen. Sie brauchen `id`, `no` und `name`. Steht das Gerät in der Registry, gilt deren Name |
-| `image` | Optional, Pfad relativ zum JSON, höchstens 500 px breit |
+| `image` | Optional, Pfad relativ zum JSON, PNG oder JPEG, höchstens 500 px breit |
 | `text` | Optional, Infotext für zwei Textelemente zu je 255 Zeichen. Der Producer teilt ihn an einem Zeilenumbruch oder Leerzeichen |
 | `url` | Optional, Link zu weiteren Informationen, höchstens 255 Zeichen. Ersetzt den QR-Code |
 | `build` | Pflicht. Parameter von `Build-Step.ps1`: `pioEnv`, `featureSet`, optional `firmwareName` (sonst `[auto]`), `productName`, `fixedName` |
 | `build.onlyFor` | Optional: nur für diese Build-Arten bauen, einzeln oder als Array. Namen wie beim Aufruf des Build-Skripts, z. B. `Beta`, `Release`, `Big`, `Testers`. Fehlt das Feld, gilt der Eintrag für alle |
 | `build.debugFor` | Optional: für diese Build-Arten als Debug-Build, einzeln oder als Array (braucht OAM-RaumController) |
-| `hwConfig` | Parameter mit Namen und Wert. Was fehlt, bekommt den Default. Ja/Nein-Parameter stehen als `true`/`false` |
-| `removed` | Entfallene Parameter mit letztem Wert. Producer und Build-Skript ignorieren den Abschnitt |
+| `hwConfig` | Parameter mit Namen und Wert, siehe [Werte](#werte). Was fehlt, bekommt den Default |
+| `removed` | Entfallene Parameter mit letztem Wert. Für die ETS und den Build zählt der Abschnitt nicht. Gibt es einen Parameter wieder, kommt er im Vorschlag mit dem alten Wert zurück nach `hwConfig` |
 | `nowarn` | Unterdrückt Warnungen nur für dieses Gerät, `regex` ist optional. Fehler lassen sich nicht unterdrücken |
 
 Regeln:
 
 - Felder, die es auch in der Device-Registry gibt, heißen gleich (`id`, `name`, `no`, dazu die drei Kopfzeilen).
+- Unbekannte Felder sind ein Fehler, sonst bliebe ein Tippfehler wie `hwConfg` unbemerkt.
 - Ein Eintrag ist durch das Gerät und `info` eindeutig. Nicht mehr unterstützte Geräte löscht der Entwickler einfach.
 - „Alles“ steht nicht im JSON. Wer es ändern will, ändert die Defaults im XML.
 - Hat ein Gerät ein Modul nicht, wird das Modul abgeschaltet. Eine Kanalzahl 0 erlauben die meisten Module nicht (Minimum 1).
 - Werte abgeschalteter Module werden genauso ausgewertet und gesetzt, denn der Anwender kann das Modul trotzdem einschalten.
-- Ja/Nein-Parameter sind alle mit 1 Bit (`PT-CheckBox`, `PT-OnOffYesNo`). Der Producer schreibt sie im Vorschlag als `true`/`false`, liest auch
-  0/1 und setzt in das JavaScript 0/1 ein.
 - Modul-Kästchen stehen nur für hardwareabhängige Module im JSON. Andere wie LOG oder MTR fasst das Skript nicht an, sonst schaltete der
   Knopf Module wieder ein, die der Anwender abgeschaltet hat.
 - Hardwareabhängig ist ein Modul, wenn sein `<Channel>` in der `*.share.xml` mit `op:hardwareDefault="true"` markiert ist. Das Kästchen
   entsteht erst im Producer, der `<Channel>` ist aber fester Teil des Moduls, und genau ihn blendet das Kästchen aus. So entscheidet wie bei
   den Parametern der Modulentwickler. Für Sonderfälle trägt der Entwickler des OAM ein Kästchen von Hand in die `hwConfig` ein.
+
+### Werte
+
+In der `hwConfig` ist jeder ETS-Parameter der Applikation möglich, der einen Wert hat, `TypePicture` also nicht.
+
+| Art | Schreibweise |
+|---|---|
+| Zahl, Auswahl, Zeit | Ganze Zahl, bei einer Auswahl der `Value` |
+| Ja/Nein | `true` oder `false`. Das sind alle Parameter mit 1 Bit (`PT-CheckBox`, `PT-OnOffYesNo`), auch 0 und 1 sind erlaubt |
+| Kommazahl | `52.52` |
+| Farbe | `"#FF8000"` |
+| Text, IP-Adresse, Datum | Text. Ein Datum und ein `Pattern` prüft erst die ETS |
+
+- **Mehrere `ParameterRef`:** Der Name bekommt wie bei ConfigTransfer die Endung `:n`, z. B. `MOD_TwoRefs:2`. Ohne Endung ist es ein Fehler.
+  Markiert ein Modul einen solchen Parameter mit `op:hardwareDefault`, ist das ebenfalls ein Fehler, sobald das OAM ein Build-JSON hat. Beheben
+  kann ihn nur der Modulentwickler.
+- **Tippfehler im Prefix:** Er ergibt nur Warnung 17, denn der Producer hält ihn für ein fehlendes Modul (P17). Der Wert fehlt dann in der ETS.
 
 ## Verhalten in der ETS
 
@@ -181,12 +199,13 @@ Die Seite liegt in OGM-Common:
 ```
 Gerät auswählen
 Gerätetyp   [ Shelly 2PM Gen3                v ]
-            [ Werte aus gewählter Hardware übernehmen ]   [ Vom Gerät lesen ]
-(i) Beide Knöpfe überschreiben geänderte Hardware-Werte.
+            [ Werte aus gewählter Hardware übernehmen ]   [ Vom Gerät lesen ]     <- „Vom Gerät lesen“ ab Schritt 4
+Der Knopf überschreibt geänderte Hardware-Werte.
 (!) Die Werte der gewählten Hardware sind noch nicht übernommen.           <- nur wenn nötig, zusätzlich Markierung im Baum
 [Bild auf ganzer Breite]
 2 Relais oder 1 Rollladen, 2 Schalteingänge, ...
 Weitere Informationen   [ https://device.openknx.de/SHELLY-2PM-GEN3 ]      <- nur mit url, nicht änderbar, aber kopierbar
+Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
 ```
 
 - **Bild:** Es steht auf ganzer Breite, der Text darunter. Die ETS skaliert Bilder nicht, sie schneidet sie an der Spaltenbreite ab.
@@ -198,12 +217,17 @@ Weitere Informationen   [ https://device.openknx.de/SHELLY-2PM-GEN3 ]      <- nu
 - **Dropdown:** „Alles“ (Wert 0, Default), dann die Geräte, für die der aktuelle Build Firmware baut (`onlyFor`). Fehlt der gewählte
   Wert nach einem Update, fällt die ETS auf „Alles“ zurück.
 - **Übernehmen:** setzt die Werte ohne Gerät, bei „Alles“ die Defaults.
-- **Vom Gerät lesen:** liest `DEVICE_NO` und `info`, stellt das Dropdown um und übernimmt die Werte. Ist das Gerät nicht im Dropdown, kommt
-  eine Meldung, und nichts ändert sich.
+- **Vom Gerät lesen** (ab Schritt 4, vorher kann die Firmware nicht antworten): liest `DEVICE_NO` und `info`, stellt das Dropdown um und übernimmt die
+  Werte. Ist das Gerät nicht im Dropdown, kommt eine Meldung, und nichts ändert sich.
+- **Letztes Ergebnis:** Ohne Verbindung zum Gerät gibt es keinen Fortschrittsdialog, ein Abbruch wäre sonst nicht zu sehen. Ob die Zeile bleibt, ist
+  noch offen. Deshalb steht sie allein, und nichts hängt von ihr ab.
 - **Build-Art:** Der Producer leitet sie aus dem Namen der Haupt-XML ab, wie `OpenKNX-Build-Settings.ps1`: `Shelly.xml` = `Beta`,
-  `Shelly-Release.xml` = `Release`, `PMmodul-Big.xml` = `Big`. Eine neue Option für den Aufruf ist nicht nötig.
+  `Shelly-Release.xml` = `Release`, `PMmodul-Big.xml` = `Big`. Der Name gilt wörtlich: Einen Eintrag nur für `Logikmodul-IP.xml` erreicht man mit
+  `"onlyFor": "IP"`. Eine neue Option für den Aufruf ist nicht nötig.
 - **Hinweis:** Je Gerät gibt es eine Prüfzahl über seine `hwConfig` („Alles“ = 0). Der unsichtbare Parameter „HW-Stand“ merkt sich die zuletzt
   übernommene. Weichen beide ab, erscheint der Hinweis: nach einem Update mit geänderten Werten und wenn nur das Dropdown umgestellt wurde, auch auf „Alles“.
+  Haben zwei Geräte dieselben Werte, erscheint beim Wechsel zwischen ihnen kein Hinweis, denn es gibt nichts zu übernehmen. „Übernommene Hardware“
+  nennt dann das vorige Gerät, bis man den Knopf drückt.
 - Sichtbare HW-Werte darf der Anwender ändern. Passt die Auswahl nicht zum programmierten Gerät, passiert nichts.
 - Der Abschnitt „Abgleich mit dem Gerät“ auf der Seite „Module“ (zwei Knöpfe) wird abgelöst, zwei Wege sind nicht sinnvoll. Ein OAM mit
   Build-JSON schaltet ihn mit `%BASE_ShowSyncModulesButton%` = 0 ab. Die Modul-Kästchen selbst bleiben. Sind alle OAMs umgestellt, die ihn
@@ -220,8 +244,11 @@ Werte abgeschalteter Module bleiben also erhalten.
 | Parameter | Inhalt |
 |---|---|
 | Dropdown | `DEVICE_NO` in Bit 0–15, darüber eine 15-Bit-Prüfzahl aus `info` (ohne `info` 0). Der Wert hängt nicht von der Reihenfolge im JSON ab. `op:configTransfer="never"` |
-| HW-Stand | 31-Bit-Prüfzahl der übernommenen Werte, Default 0, `Access="None"` |
+| HW-Stand | 31-Bit-Prüfzahl der übernommenen Werte, ohne die Werte fehlender Module, Default 0, `Access="None"` |
 | Übernommene Hardware | Dropdown-Wert der übernommenen Werte, Default 0, `Access="None"` |
+
+Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 31 Bit. Aus 0 wird 1. Der HW-Stand rechnet über eine Zeile
+`Name=Wert` je Parameter, nach Namen sortiert. Die Reihenfolge im JSON spielt also keine Rolle.
 
 **Ablauf des Skripts**, für beide Knöpfe gleich:
 
@@ -242,8 +269,13 @@ Werte abgeschalteter Module bleiben also erhalten.
 
 ### OGM-Common
 
-- `src/Common.share.xml`: Hardware-Seite, Knöpfe, Parameter und je eine Vorlage für Dropdown-Eintrag, Hinweis, Bild, Text und URL.
-- `src/Common.script.js`: Funktionen der Knöpfe und eine leere Datenstruktur, die der Producer füllt.
+- `src/Common.share.xml`: Hardware-Seite, Knöpfe, Parameter und je eine Vorlage für Dropdown-Eintrag, Hinweis, Bild, Text und URL. Zwei Attribute
+  steuern den Producer: Elemente mit `op:hardwareConfig="true"` gibt es nur mit Build-JSON. `op:hardwarePart` (`image`, `text1`, `text2`, `url`) steht an
+  den Teilen einer Vorlage, die bei Geräten ohne diese Angabe entfallen.
+- `src/Hardware.script.js`: Funktionen der Knöpfe, die Daten setzt der Producer davor. Test: `node test/Hardware.script.test.js`, mit einem
+  `<OAM>.debug.xml` als Argument prüft er auch Daten und Seite dieses OAM.
+- `src/Baggages/Help_de_Hardware`: Kontexthilfe der Seite. Sie liegt nicht in `Help_de`, damit sie nur in Applikationen mit Build-JSON landet. Der
+  Text steht in `doc/Applikationsbeschreibung-Common.md`, der VSCode-Task „OpenKNX-Producer Documentation“ erzeugt daraus die Datei.
 - `src/OpenKNX/Common.cpp` (`processFunctionProperty`): neue Abfrage neben `158/2`. Antwort: Status, Formatversion, `DEVICE_NO`, `info`.
 - `scripts/pio/prepare.py`: findet den Eintrag über den Env-Namen (ohne `release_`/`develop_`) und schreibt `info` in einen erzeugten Header.
 - `scripts/setup/reusable/Build-Hardware.ps1` (neu): ruft `Build-Step.ps1` je Eintrag auf (nach `onlyFor`) und vergleicht `id` und `no` mit
@@ -258,23 +290,23 @@ Der Producer orchestriert und setzt nur Daten ein. Vorbild ist die Modulliste (`
 
 | Nr | Punkt |
 |---|---|
-| P1 | JSON und Registry lesen, Dropdown-Einträge und HW-Werte in XML und JavaScript von Common einsetzen. Geprüft werden alle Einträge, eingesetzt nur die der aktuellen Build-Art |
-| P2 | Fehler, wenn ein Parameter der `hwConfig` nirgends im `Dynamic` eingebunden ist |
+| P1 | JSON und Registry lesen, Dropdown-Einträge und HW-Werte in XML und JavaScript von Common einsetzen. Geprüft werden alle Einträge, eingesetzt nur die der aktuellen Build-Art. Fehler, wenn es ein JSON gibt, aber keine Hardware-Seite, weil OGM-Common zu alt ist oder das OAM die Seite nicht einbindet |
+| P2 | Fehler, wenn ein Parameter der `hwConfig` oder ein markierter nirgends im `Dynamic` eingebunden ist. Es genügt `ParameterRefRef`, `choose` oder `Assign` |
 | P3 | Fehler bei unbekanntem Parameter, ungültigem Wert, doppeltem Gerät + `info`, doppeltem Env, doppelter Nummer, `id` und `no` von verschiedenen Geräten und gleicher Prüfzahl zweier `info` |
 | P4 | Warnung 16, wenn ein Parameter nicht mit `op:hardwareDefault` markiert ist. Er ist trotzdem erlaubt. Modul-Kästchen gelten als markiert |
 | P5 | Warnung 15, wenn das Gerät nicht in der Registry steht. Fehlt dann `id`, `no` oder `name`, ist es ein Fehler |
 | P6 | Modul-Kästchen `BASE_ModuleEnabled_<Prefix>` in der `hwConfig` zulassen. In den Vorschlag kommen die von markierten `<Channel>` und die von Hand eingetragenen |
-| P7 | `%N%` im Export auflösen (heute `BLE_VisibleChannels=%N%`) |
-| P8 | Bei jedem Lauf `<OAM>.build.proposal.json` schreiben: vorhandenes JSON, neue markierte Parameter mit Default (Ja/Nein als `true`/`false`), entfallene nach `removed`. Von Hand ergänzte bleiben. Das gepflegte JSON überschreibt er nie. Der Vorschlag entsteht auch, wenn P3 abbricht |
-| P9 | Ohne JSON bleibt die knxprod unverändert, Seite und Vorlagen aus Common entfallen. Den Vorschlag schreibt er trotzdem, wenn `op:minOpenKNXproducerVersion` mindestens 4.6.0 fordert. Er enthält dann einen Mustereintrag mit allen Defaults. OAMs mit neuem Common brauchen die Zeile in `.gitignore` |
+| P7 | `%N%` in `<OAM>.hardware.txt` auflösen, z. B. `BLE_VisibleChannels=10` |
+| P8 | Bei jedem Lauf `<OAM>.build.proposal.json` schreiben: vorhandenes JSON, neue markierte Parameter mit Default (Ja/Nein als `true`/`false`), entfallene nach `removed`. Von Hand ergänzte bleiben. Das gepflegte JSON überschreibt er nie. Der Vorschlag entsteht auch, wenn P3 abbricht. Er umfasst alle Einträge, unabhängig von `onlyFor`: Einen Parameter, den es nur in der Applikation für `Big` gibt, meldet der Lauf für `Beta` als unbekannt und legt ihn im Vorschlag nach `removed` |
+| P9 | Ohne JSON bleibt die knxprod unverändert, Seite und Vorlagen aus Common entfallen. Den Vorschlag schreibt er trotzdem, wenn `op:minOpenKNXproducerVersion` mindestens 4.6.0 fordert. Er enthält dann einen Mustereintrag mit allen Defaults. OAMs mit neuem Common brauchen in `.gitignore` die Zeile `**/*.build.proposal.json` |
 | P10 | `op:hardwareDefault` in README und XSD aufnehmen, auch am `<Channel>` |
 | P11 | Ungenutzte Versuche entfernen: `HardwareSupportJson.cs`, `HardwareSupportYaml.cs`, `OutputShortC` |
 | P12 | Defaults aller HW-Parameter für „Alles“ in das JavaScript einsetzen |
 | P13 | Prüfzahl je Gerät berechnen, `choose` für den Hinweis erzeugen |
 | P14 | `nowarn` auswerten, Warnungen laufen über `CheckHelper.WriteWarn` |
-| P15 | Bilder in die Baggages packen (gleiche nur einmal), Bildtyp, Parameter und `choose` für Bild und Text erzeugen, dazu Parameter und `ParameterCalculation` für die `url` |
-| P16 | Fehler, wenn ein genanntes Bild fehlt oder der Text nicht in zwei Elemente passt. Warnung 18, wenn ein Bild breiter als 500 px ist, der Producer ändert es nicht |
-| P17 | Warnung 17 statt Fehler, wenn einer Applikation ein ganzes Modul aus dem JSON fehlt. Beispiel: `Logikmodul.xml` enthält BUZZ, `Logikmodul-IP.xml` nicht, beide nutzen dasselbe JSON. Werte zu BUZZ sind dort kein Fehler, sie werden übergangen und kommen im Vorschlag nicht nach `removed` |
+| P15 | Bilder in die Baggages packen, gleiche nur einmal. Der Dateiname ist dort eine Prüfzahl des Inhalts, denn alle Applikationen eines Herstellers teilen sich die Baggages. Bildtyp, Parameter und `choose` für Bild und Text sowie Parameter und `ParameterCalculation` für die `url` erzeugen |
+| P16 | Fehler, wenn ein genanntes Bild fehlt, weder PNG noch JPEG ist oder der Text nicht in zwei Elemente passt. Warnung 18, wenn ein Bild breiter als 500 px ist, der Producer ändert es nicht |
+| P17 | Warnung 17 statt Fehler, wenn einer Applikation ein ganzes Modul aus dem JSON fehlt. Beispiel: `Logikmodul.xml` enthält BUZZ, `Logikmodul-IP.xml` nicht, beide nutzen dasselbe JSON. Werte zu BUZZ sind dort kein Fehler, sie werden übergangen und kommen im Vorschlag nicht nach `removed`. Fehlt nur ein Untermodul, z. B. `LED_SC` bei vorhandenem `LED`, sieht der Producer das nicht und meldet einen unbekannten Parameter |
 
 ### Module
 
@@ -306,7 +338,7 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
    unten, bevor der große Aufwand beginnt. Getestet wird in der ETS von Hand.
 3. **Common und Producer:** Vorlagen und P1 bis P17, zuerst Lesen, Prüfen und Vorschlag, dann das Einsetzen, zuletzt Bilder und Texte.
 4. **Build und Firmware:** `Build-Hardware.ps1`, `prepare.py`, Abfrage der Geräte-ID.
-5. **OAM-Shelly** samt Modulen umstellen.
+5. **OAM-Shelly** samt Modulen umstellen. Die Markierung `op:hardwareDefault` an `LOG_Gruendonnerstag` ist nur ein Test und fliegt dabei raus.
 6. **Agent** erstellen, sobald OAM-Shelly läuft und getestet ist, neben `OGM-Common/.claude/agents/openknx-channelselect.md`. Erste Probe ist
    OAM-Meter: baut `REG1-LAN-SEN-Multi` für LAN und WLAN und prüft damit auch `info`.
 

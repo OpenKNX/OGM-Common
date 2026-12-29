@@ -139,6 +139,10 @@ see [README_LED.md](README_LED.md)
 
 
 
+## Hardware page in ETS
+
+If an application supports several devices, the user can select one of them in ETS and gets just the modules and channels of this device. The devices and their values are described in `src/<OAM>.build.json`, OpenKNXproducer fills the hardware page with them. Without this file there is no such page. See [doc/Hardwarekonfiguration.md](doc/Hardwarekonfiguration.md) (German only).
+
 ## OpenKNX GPIO Abstraction Layer
 OpenKNX Common includes an abstraction layer for GPIOs to seamlessly access GPIOs from the OpenKNX modules, if the GPIOs are integrated into the MCU or provided by port expanders.
 
