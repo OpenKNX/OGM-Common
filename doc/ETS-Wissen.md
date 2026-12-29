@@ -28,8 +28,9 @@ für Menschen und KI-Werkzeuge gedacht. Bitte vor Änderungen an ETS-XML oder ET
   - Folge: Für gleiche Breiten muss man das Dropdown schmaler machen, z. B. mit einer inneren Tabelle, siehe nächster Punkt.
   - Beleg: Test ETS6 (2026-12-29), Schema.
 - **Ein eingebetteter Block in einer Zelle kann eine Scrollleiste bekommen.**
-  - Folge: Innere Tabellen immer auch in der ETS5 ansehen.
-  - Beleg: Messung ETS5 für den Generator im Branch `ec/feat-hw-profiler` von OGM-HardwareConfig.
+  - Folge: Innere Tabellen immer auch in der ETS5 ansehen. Eine Tabelle mit einer Zeile und einem Dropdown geht ohne Scrollleiste.
+  - Beleg: Scrollleiste: Messung ETS5 für den Generator im Branch `ec/feat-hw-profiler` von OGM-HardwareConfig. Eine Zeile ohne Scrollleiste: Test ETS5
+    und ETS6 (2026-12-29).
 - **Leerzeichen am Anfang eines `ParameterSeparator`-Textes bleiben erhalten.**
   - Folge: Damit kann man einrücken. Spalten in Prozent wachsen mit dem Fenster, Leerzeichen nicht.
   - Beleg: Test ETS6 (2026-12-29).
