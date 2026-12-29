@@ -124,5 +124,9 @@ for name, content in (("invalid JSON", b'{"devices": ['), ("not UTF-8", b'{"devi
         pathlib.Path(src, "Meter.build.json").write_bytes(content)
         expect_error(name, src, "release_REG1", "Meter.build.json")
 
+with tempfile.TemporaryDirectory() as src:
+    pathlib.Path(src, "Meter.build.json").mkdir()
+    expect_error("build JSON is not readable", src, "release_REG1", "Meter.build.json")
+
 print("{} failed".format(fails) if fails else "all ok")
 sys.exit(1 if fails else 0)

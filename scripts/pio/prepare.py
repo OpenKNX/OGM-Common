@@ -199,7 +199,7 @@ def _find_hardware_info(src_dir, pio_env):
         infos = sorted(set(info for _, info in matches))
         if not all(isinstance(info, str) for info in infos):
             raise TypeError("info is not a text")
-    except (ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise ValueError("Invalid build JSON {}: {!r}".format(paths[0], error)) from error
     if len(infos) > 1:
         raise ValueError("Several entries with different info for env {} in {}: {}".format(
