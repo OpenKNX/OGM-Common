@@ -29,7 +29,7 @@ function finish() {
 }
 
 function load(iSource) {
-    const lContext = {};
+    const lContext = { sLog: [], Log: { error(iText) { lContext.sLog.push(iText); } } };
     vm.createContext(lContext);
     vm.runInContext(iSource, lContext);
     return lContext;
@@ -230,6 +230,7 @@ function testRead(iSource) {
         lScript.BASE_hwApply(lDevice);
         lDevice.values[key(cSelect)] = cDropdownBefore;
         lDevice.log.length = 0;
+        if (iOptions.undo) lDevice.withUndo = (iTitle, iFunction) => iOptions.undo(iFunction, lDevice, iTitle);
         if (iOptions.fail) lDevice.fail(iOptions.fail, iOptions.message || cAbort, iOptions.always);
         const lCalls = [], lProgress = [];
         const call = iName => {
@@ -311,14 +312,39 @@ function testRead(iSource) {
             && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100);
     }
 
-    // ETS6 does not ask during an online action, unlinking the group addresses fails. Then just the dropdown changes,
+    // withUndo (since ETS 6.1.1), all parameters are written during the transaction
+    let lUndone = 0;
+    const cUndo = (iFunction, iDevice, iTitle) => {
+        const lCount = iDevice.log.length;
+        iFunction();
+        if (lCount === 3 && typeof iTitle === 'string' && iTitle) lUndone++;
+    };
+    success('mit withUndo', read([0, 1, 0x25, 0x10, 0, 0], { undo: cUndo }), 9488);
+    check('Lesen, withUndo wird einmal aufgerufen, nach dem Trennen und vor dem ersten Schreiben', lUndone === 1);
+    // the answer "no" arrives at a value or at the end of the transaction, then ETS has already reverted it
+    const revert = iMessage => (iFunction, iDevice) => {
+        const lValues = { ...iDevice.values };
+        iFunction();
+        Object.assign(iDevice.values, lValues);
+        throw new Error(iMessage);
+    };
+    for (const [lTitle, lOptions] of [['bei einem Wert', { undo: cUndo, fail: 'SWA_VisibleChannels' }], ['am Ende', { undo: revert(cAbort) }]]) {
+        const lRun = read([0, 1, 0x25, 0x10, 0, 0], lOptions);
+        check(`Lesen, withUndo, "Nein" ${lTitle}: ${cAborted}`, !lRun.thrown && lRun.dropdown === cDropdownBefore && lRun.result === cAborted
+            && lRun.changed.join() === key(cResult) && connection(lRun) && percent(lRun) === 100 && !lRun.script.sLog.length);
+    }
+
+    // without withUndo ETS6 does not ask during an online action, unlinking the group addresses fails. Then just the dropdown changes,
     // so the page shows its hint, and the other button takes over the values, there ETS is able to ask
     const cUnlink = "The operation 'Unlink '13.0.39 Shelly: 37: Temperatur' ...";
     const cPending = 'Shelly 2PM Gen3 erkannt. Bitte noch „Werte aus gewählter Hardware übernehmen“ drücken, '
         + 'nur dort kann die ETS nach verknüpften Gruppenadressen fragen.';
+    const lEnd = read([0, 1, 0x25, 0x10, 0, 0], { undo: revert(cUnlink) });
+    check('Lesen, withUndo, Fehler am Ende: Gerät gewählt, nichts übernommen', !lEnd.thrown && lEnd.dropdown === 9488 && lEnd.result === cPending
+        && lEnd.changed.sort().join() === [key(cSelect), key(cResult)].sort().join());
     for (const lName of ['SWA_VisibleChannels', cSelect, cDevice]) {
         const lRun = read([0, 1, 0x25, 0x10, 0, 0], { fail: lName, message: cUnlink });
-        check(`Lesen, Fehler bei ${lName}: Gerät gewählt, nichts übernommen`, !lRun.thrown && lRun.dropdown === 9488 && lRun.result === cPending
+        check(`Lesen, Fehler bei ${lName}: Gerät gewählt, nichts übernommen`, !lRun.thrown && lRun.script.sLog.join() === 'Hardware: ' + cUnlink && lRun.dropdown === 9488 && lRun.result === cPending
             && lRun.changed.sort().join() === [key(cSelect), key(cResult)].sort().join() && connection(lRun) && percent(lRun) === 100);
         lRun.script.BASE_hwApply(lRun.device);
         check(`Lesen, Fehler bei ${lName}, danach Übernehmen`, lRun.device.values['SWA_VisibleChannels:1'] === 2 && lRun.device.values[key(cDevice)] === 9488
@@ -332,6 +358,8 @@ function testRead(iSource) {
         && lNo.device.values['SWA_VisibleChannels:1'] === 1 && lNo.device.values[key(cResult)] === cAborted);
     const lLocked = read([0, 1, 0x25, 0x10, 0, 0], { fail: 'SWA_VisibleChannels', message: 'gesperrt', always: true });
     check('Lesen, Zurückschreiben scheitert: Fehler geht an die ETS', lLocked.thrown === 'gesperrt');
+    const lLockedUndo = read([0, 1, 0x25, 0x10, 0, 0], { undo: cUndo, fail: 'SWA_VisibleChannels', message: 'gesperrt', always: true });
+    check('Lesen, withUndo, Zurückschreiben scheitert: Fehler geht an die ETS', lLockedUndo.thrown === 'gesperrt');
 }
 
 // ParameterCalculation of the url

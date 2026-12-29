@@ -230,10 +230,13 @@ Letztes Ergebnis        Shelly 2PM Gen3 übernommen, 11 Werte geändert.
   - Die Nummer steht nicht im Dropdown. Die Meldung nennt sie, z. B. `0x0400`.
   - Die Nummer steht im Dropdown, aber nicht mit diesem `info`. Die Meldung nennt die Nummer und sagt, dass diese Firmware-Variante fehlt.
 
-  Fallen durch die Übernahme KOs mit Gruppenadressen weg, geht es in der ETS6 nicht mit einem Knopfdruck. Während einer Online-Aktion fragt sie
-  nicht nach, das Trennen der Gruppenadresse schlägt dort mit einem Fehler fehl. Dann steht nur das Dropdown auf dem gelesenen Gerät, die Werte
-  sind unverändert, und der Hinweis „noch nicht übernommen“ erscheint. Die Meldung verweist auf „Werte aus gewählter Hardware übernehmen“, dort
-  kommt die Rückfrage. So verfährt das Skript bei jedem Fehler der Übernahme, die Ursache nennt dann der andere Knopf.
+  Knöpfe mit `EventHandlerOnline` laufen nicht von selbst in einer Transaktion der ETS. Das Skript übernimmt die Werte deshalb in
+  `device.withUndo(Beschreibung, Funktion)`, damit die ETS6 nach verknüpften Gruppenadressen fragen kann. `withUndo` gibt es ab ETS 6.1.1 (Hilfe des KNX
+  Manufacturer Tool, „Device object“), ältere Versionen übernehmen ohne Transaktion.
+
+  Scheitert die Übernahme trotzdem, steht nur das Dropdown auf dem gelesenen Gerät, die Werte sind unverändert, und der Hinweis „noch nicht
+  übernommen“ erscheint. Die Meldung verweist auf „Werte aus gewählter Hardware übernehmen“. Den ganzen Fehlertext schreibt das Skript in das
+  Protokoll der ETS (`Log.error`).
 - **Letztes Ergebnis:** Ohne Verbindung zum Gerät gibt es keinen Fortschrittsdialog, ein Abbruch wäre sonst nicht zu sehen. Ob die Zeile bleibt, ist
   noch offen. Deshalb steht sie allein, und nichts hängt von ihr ab.
 - **Build-Art:** Sie kommt aus dem Namen der Haupt-XML, beim Producer wie beim Build-Skript: `Shelly.xml` = `Beta`,
@@ -279,9 +282,9 @@ Beide Prüfzahlen sind FNV-1a mit 32 Bit über UTF-8, davon die unteren 15 oder 
 5. Bei einer Exception alte Werte und Dropdown zurückschreiben und den Abbruch melden, ohne den Fehler weiterzuwerfen. Wirft das Skript
    weiter, nimmt die ETS alles zurück, auch das Zurücksetzen des Dropdowns. Scheitert das Zurückschreiben, wirft es weiter. Dann bleibt das
    Dropdown auf dem neuen Wert, und der Hinweis erscheint. Beim Übernehmen geht das Dropdown auf das zuletzt übernommene Gerät zurück, denn die
-   neue Auswahl wurde nicht übernommen. Beim Lesen bleibt es auf dem gelesenen Gerät, damit man es mit dem anderen Knopf übernehmen kann.
-   Käme die Rückfrage doch beim Lesen, ginge es nach „Nein“ auf den Wert vor dem Knopfdruck zurück. Hat ein Update das Gerät entfernt, auf das
-   das Dropdown zurückgehen soll, steht es nach dem Abbruch auf „Alles“.
+   neue Auswahl wurde nicht übernommen. Beim Lesen geht es nach einem „Nein“ auf den Wert vor dem Knopfdruck zurück, nach einem anderen Fehler
+   bleibt es auf dem gelesenen Gerät, damit man es mit dem anderen Knopf übernehmen kann. Hat ein Update das Gerät entfernt, auf das das Dropdown
+   zurückgehen soll, steht es nach dem Abbruch auf „Alles“.
    Das „Nein“ des Anwenders erkennt das Skript am Namen `AbortActivityCalculationException` in der Fehlermeldung und meldet nur
    „Abgebrochen, es wurde nichts geändert.“ Bei allen anderen Fehlern nennt es beim Übernehmen den Grund.
 
@@ -406,8 +409,8 @@ fragt bei unklaren HW-Werten nach. Als Infotext kann er `description` aus der Re
    **Ja (2026-12-28).** Die ETS wirft `Knx.Ets.DynamicData.AbortActivityCalculationException`. Dropdown, Werte und Modul-Kästchen ließen sich
    zurücksetzen, die Gruppenadresse blieb verbunden, und die Rückfrage kam nur einmal.
    Auch einen Fehler im Skript selbst fängt es ab und meldet ihn mit Grund.
-   **Bei einem Online-Knopf fragt die ETS6 nicht (2026-12-29).** Dort kommt sofort ein Fehler („The operation 'Unlink ...“). Das Zurücksetzen klappt
-   auch dann. „Vom Gerät lesen“ stellt deshalb in diesem Fall nur das Dropdown um, übernommen wird mit dem anderen Knopf.
+   **Bei einem Online-Knopf fragt die ETS6 ohne `withUndo` nicht (2026-12-29).** Dort kommt sofort ein Fehler („The operation 'Unlink ...“). Das
+   Zurücksetzen klappt auch dann. Ob sie mit `withUndo` fragt, ist noch zu testen.
    **Die ETS5 fragt nicht**, sie entfernt die Gruppenadresse ohne Rückfrage. Das ist so akzeptiert.
 3. Läuft `SWA_Relation` (OFM-SwitchActuator) noch, wenn das Skript `SWA_VisibleChannels` setzt?
    **Ja (2026-12-28).** Nach dem Wechsel von 2PM Gen3 auf Plus 1 und zurück ist die Kopplung von Relais 2 mit Relais 1 wieder da.
