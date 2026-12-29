@@ -58,7 +58,8 @@ build_flags =
 - **Stack:** `loop()` has 6 KB (`CONT_STACKSIZE`) in its own RAM. The 4 KB of the Arduino core are too small, an access by the ETS needs up to 4144 bytes. The console command `mem` shows the smallest free stack and the largest free heap block.
 - **Compiler:** Keep `-fno-optimize-sibling-calls` in the build flags. Without it GCC 10.3 can create wrong tail calls, which end in a reset by the hardware watchdog.
 - **Log:** `OPENKNX_LOGGER_DEVICE` can be set by the application, otherwise it is `SERIAL_DEBUG`.
-- **Not available:** TP devices, serial LEDs, LittleFS, dual core and `OPENKNX_WATCHDOG` (the watchdogs of the SDK are always active).
+- **Watchdog:** The watchdogs of the SDK are always active. `OPENKNX_WATCHDOG` (set in `ESP8266_releases`) additionally restarts the device if the OpenKNX loop does not run for `OPENKNX_WATCHDOG_MAX_PERIOD`. The restart counters are kept in 8 bytes of the RTC user memory (`OPENKNX_WATCHDOG_RTC_OFFSET`, default block 32).
+- **Not available:** TP devices, serial LEDs, LittleFS and dual core.
 
 ## Configuration
 
