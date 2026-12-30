@@ -113,6 +113,13 @@ namespace OpenKNX
         tm.tm_min = minute;
         tm.tm_sec = second;
         tm.tm_isdst = isDst;
+
+        tm copy = tm;
+        if (mktime(&copy) != static_cast<time_t>(-1))
+        {
+            // set tm_yday only, without changing other fields (like dst)
+            tm.tm_yday = copy.tm_yday;
+        }
     }
 
     tm DateTime::toTm() const
