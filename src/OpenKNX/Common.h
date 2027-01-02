@@ -51,6 +51,9 @@ namespace OpenKNX
         uint8_t _apduLength = 0;
         uint16_t _packageCount = 0;
         int8_t _sequenceNumber = 0;
+        int8_t _lastSequenceNumber = 0; // last received package, 0 = none
+        bool _functionCalled = false;    // target function property was called for the received data
+        bool _functionResult = false;
         uint8_t _receivedData[256];
         uint8_t _receivedLength;
         uint8_t _resultData[256];

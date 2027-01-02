@@ -929,6 +929,9 @@ namespace OpenKNX
             _packageCount = (data[2] << 8) + data[3]; // number of expected packages
             _sequenceNumber = sequenceStart;          // first expected sequence number
             _receivedLength = 0;                      // init length counter
+            _lastSequenceNumber = 0;
+            _functionCalled = false;
+            _resultLength = 0;
             resultData[0] = 0;                        // ok
             resultData[1] = _sequenceNumber;          // tells the client the next sequence number
             resultLength = 2;
@@ -939,12 +942,16 @@ namespace OpenKNX
             // execute target function property
             uint8_t targetObjectIndex = data[1];
             uint8_t targetPropertyId = data[2];
-            uint8_t tmpResultLength = 0;
-            // call function property
-            result = processFunctionProperty(targetObjectIndex, targetPropertyId, _receivedLength, _receivedData, _resultData, tmpResultLength);
+            // call function property, but only once: if the client repeats the request (answer lost or late), it gets the same answer again
+            if (!_functionCalled)
+            {
+                uint8_t tmpResultLength = 0;
+                _functionResult = processFunctionProperty(targetObjectIndex, targetPropertyId, _receivedLength, _receivedData, _resultData, tmpResultLength);
+                _functionCalled = true;
+                _resultLength = tmpResultLength;
+            }
             // send result to the client
-            _resultLength = tmpResultLength;
-            resultData[0] = !result;                     // success indicator
+            resultData[0] = !_functionResult;            // success indicator
             resultData[1] = (_resultLength >> 8) & 0xFF; // reserved high byte for longer results;
             resultData[2] = _resultLength & 0xFF;        // result length
             resultData[3] = -sequenceStart;              // first sequence number to send
@@ -969,6 +976,7 @@ namespace OpenKNX
                 // receive package
                 memcpy(_receivedData + _receivedLength, data + 1, length - 1);
                 _receivedLength += (length - 1);
+                _lastSequenceNumber = cmd;
                 result = true;
                 // check if all data received
                 if (--_packageCount == 0)
@@ -978,6 +986,13 @@ namespace OpenKNX
                 // create answer
                 resultData[0] = (bool)!result;   // ok
                 resultData[1] = _sequenceNumber; // tells the client the next sequence number
+            }
+            else if (cmd == _lastSequenceNumber)
+            {
+                // package was repeated by the client, it is already stored
+                resultData[0] = 0;               // ok
+                resultData[1] = _sequenceNumber; // tells the client the next sequence number
+                result = true;
             }
             else
             {
@@ -990,8 +1005,10 @@ namespace OpenKNX
         }
         else if (cmd <= -sequenceStart)
         {
+            // calculate data offset based on apdu and sequenceNumber, so a package can be requested repeatedly
+            const uint16_t resultOffset = (-cmd - sequenceStart) * (_apduLength - 1);
             // check if all data sent
-            if (_resultLength < 1)
+            if (_apduLength < 2 || resultOffset >= _resultLength)
             {
                 // finish marker
                 resultData[0] = 0;
@@ -1000,12 +1017,10 @@ namespace OpenKNX
             }
             // ETS wants to receive a package, data[0] contains sequence number
             resultData[0] = data[0]; // return the requested sequence number
-            // calculate data offset based on apdu and sequenceNumber
-            uint16_t resultOffset = (~cmd + 1 - sequenceStart) * (_apduLength - 1);
             // send package
-            resultLength = (_apduLength < (_resultLength + 1) ? _apduLength : (_resultLength + 1));
+            const uint16_t remaining = _resultLength - resultOffset;
+            resultLength = (_apduLength < (remaining + 1) ? _apduLength : (remaining + 1));
             memcpy(resultData + 1, _resultData + resultOffset, resultLength - 1);
-            _resultLength -= (resultLength - 1);
             result = true;
         }
         return result;

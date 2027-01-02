@@ -2,6 +2,7 @@
 
 ## upcoming releases
 
+* Fix (Function property wrapper): a request repeated by the client (answer lost or late) is answered like the first one. Before, the client got an empty or truncated answer or an error, and a repeated call executed the target function property twice
 * Fix (GPIO, TCA6408): `write1()`/`pinMode1()` used read-modify-write without checking the read. A failed I2C read wrote garbage (error code or 0xFF) into the output/configuration register. Output and configuration are cached (shadow registers) now, reads are checked
 * Feature (GPIO): Optional `OPENKNX_GPIO_RESETS` (reset pin per expander like `OPENKNX_GPIO_INTS`, `0xFF` = none, driven actively high from `init()` on), `OPENKNX_GPIO_TIMEOUT` (Wire timeout) and `OPENKNX_GPIO_CHECK_INTERVAL` (self-healing of an expander that lost its state, TCA6408 only)
 * Update: Use the new TPUart 2.0 API (needs knx 2.5.0 / TPUart 2.0.0): `registerFrameCallback()` instead of `registerReceivedFrame()`, `bcuStateName()` instead of `getBcuStateInfo()`, and the RP2040 interface without the ignored `irq`/`dma` parameters
